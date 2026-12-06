@@ -28,50 +28,22 @@ func (g *Graph) Parse(ctx context.Context, payload *cstxproto.ParserPayload) (*c
 	return g.eng.graphParse(ctx, payload)
 }
 
-// AddNodes atomically adds or merges nodes and returns the number of elements
-// actually changed. A no-op write reports zero and does not invalidate
-// cursors.
-func (g *Graph) AddNodes(ctx context.Context, nodes []*cstxproto.Node) (uint64, error) {
-	if err := contextError(ctx); err != nil {
-		return 0, err
-	}
-	return g.eng.graphAddNodes(ctx, nodes)
-}
-
-// ReplaceNodes atomically writes each node as its current state and returns the
-// number of elements actually changed.
+// Write atomically adds, merges, or replaces nodes and/or relationships from
+// one protobuf graph aggregate and returns the number of elements actually
+// changed. A no-op write reports zero and does not invalidate cursors.
 //
-// AddNodes merges: fields fill in, sources accumulate, and two different values
-// under one annotations key are kept as both. That is what aggregating sightings of
-// one entity needs. ReplaceNodes is for records that have a current value — an
-// oracle that moved from "future" to "intent" has one status — where merging
-// would silently keep the old value alongside the new one. Restating an
-// unchanged record still reports zero and writes no history.
-func (g *Graph) ReplaceNodes(ctx context.Context, nodes []*cstxproto.Node) (uint64, error) {
+// In WRITE_MODE_MERGE (the default when unspecified), fields fill in, sources
+// accumulate, and annotations merge. In WRITE_MODE_REPLACE, each supplied node
+// becomes its current state (omitted fields become null and annotations replace
+// prior values).
+func (g *Graph) Write(ctx context.Context, graph *cstxproto.Graph, mode cstxproto.WriteMode) (uint64, error) {
 	if err := contextError(ctx); err != nil {
 		return 0, err
 	}
-	return g.eng.graphReplaceNodes(ctx, nodes)
-}
-
-// AddRelationships atomically adds or merges generated protobuf relationships.
-func (g *Graph) AddRelationships(ctx context.Context, relationships []*cstxproto.Relationship) (uint64, error) {
-	if err := contextError(ctx); err != nil {
-		return 0, err
+	if graph == nil {
+		return 0, &Error{Code: CodeInvalidArgument, Operation: "graph.write", Message: "graph must not be nil"}
 	}
-	return g.eng.graphAddRelationships(ctx, relationships)
-}
-
-// AddRelationship adds or merges one generated protobuf relationship and
-// returns its canonical stored representation.
-func (g *Graph) AddRelationship(ctx context.Context, relationship *cstxproto.Relationship) (*cstxproto.Relationship, error) {
-	if err := contextError(ctx); err != nil {
-		return nil, err
-	}
-	if relationship == nil {
-		return nil, &Error{Code: CodeInvalidArgument, Operation: "graph.add_relationship", Message: "relationship must not be nil"}
-	}
-	return g.eng.graphAddRelationship(ctx, relationship)
+	return g.eng.graphWrite(ctx, graph, mode)
 }
 
 // Link derives relationships between the selected nodes from the registered
@@ -85,20 +57,16 @@ func (g *Graph) Link(ctx context.Context, nodeIDs []string, dataSource string) (
 	return g.eng.graphLink(ctx, nodeIDs, dataSource)
 }
 
-// DeleteNodes atomically removes nodes and all incident relationships.
-func (g *Graph) DeleteNodes(ctx context.Context, nodeIDs []string) (uint64, error) {
+// Delete atomically removes the selected nodes (and their incident
+// relationships) and/or relationships by stable CSTX ID.
+func (g *Graph) Delete(ctx context.Context, selection *cstxproto.GraphSelection) (uint64, error) {
 	if err := contextError(ctx); err != nil {
 		return 0, err
 	}
-	return g.eng.graphDeleteNodes(ctx, nodeIDs)
-}
-
-// DeleteRelationships atomically removes relationships by stable CSTX ID.
-func (g *Graph) DeleteRelationships(ctx context.Context, relationshipIDs []string) (uint64, error) {
-	if err := contextError(ctx); err != nil {
-		return 0, err
+	if selection == nil {
+		return 0, nil
 	}
-	return g.eng.graphDeleteRelationships(ctx, relationshipIDs)
+	return g.eng.graphDelete(ctx, selection)
 }
 
 // Node returns one node or a *Error with CodeNotFound.
@@ -151,24 +119,11 @@ func (g *Graph) RelationshipCount(ctx context.Context) (uint64, error) {
 	return g.eng.graphRelationshipCount(ctx)
 }
 
-// NodeTypes returns the distinct node types currently present in the graph.
-// It reports what the data holds, not what the registered extensions declare —
-// use Extensions.Schemas for the declared catalog.
-func (g *Graph) NodeTypes(ctx context.Context) ([]string, error) {
-	if err := contextError(ctx); err != nil {
-		return nil, err
-	}
-	return g.eng.graphNodeTypes(ctx)
-}
-
-// Degree returns one node's relationship count in the given direction, which
-// is "out", "in", or "both". An empty direction means "both".
-func (g *Graph) Degree(ctx context.Context, nodeID, direction string) (uint64, error) {
+// Degree returns one node's relationship count in the given direction.
+// DIRECTION_UNSPECIFIED defaults to DIRECTION_BOTH.
+func (g *Graph) Degree(ctx context.Context, nodeID string, direction cstxproto.Direction) (uint64, error) {
 	if err := contextError(ctx); err != nil {
 		return 0, err
-	}
-	if direction == "" {
-		direction = "both"
 	}
 	return g.eng.graphDegree(ctx, nodeID, direction)
 }
@@ -350,33 +305,18 @@ func (g *Graph) InducedSubgraph(ctx context.Context, nodeIDs, relationshipIDs []
 }
 
 // Filter projects the graph through a node filter and returns the result as an
-// independently owned runtime. The caller must close it.
-func (g *Graph) Filter(ctx context.Context, filter *cstxproto.NodeFilter) (*CSTX, error) {
-	if err := contextError(ctx); err != nil {
-		return nil, err
-	}
-	if filter == nil {
-		filter = &cstxproto.NodeFilter{}
-	}
-	eng, err := g.eng.graphFilter(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-	return wrapRuntime(eng, "derived"), nil
-}
-
-// FilterWithReasons is Filter plus a report naming every excluded node and why
-// it was excluded, and whether the projection reused an existing one. Use it
-// when a filtered result has to be explainable; use Filter when it does not.
-// The caller must close the returned runtime.
-func (g *Graph) FilterWithReasons(ctx context.Context, filter *cstxproto.NodeFilter) (*CSTX, *cstxproto.GraphProjectionReport, error) {
+// independently owned runtime together with a projection report. Pass
+// FILTER_DETAIL_WITH_REASONS to populate ExcludedNodes in the report, or
+// FILTER_DETAIL_GRAPH_ONLY to skip materializing exclusion reasons. The caller
+// must close the returned runtime.
+func (g *Graph) Filter(ctx context.Context, filter *cstxproto.NodeFilter, detail cstxproto.FilterDetail) (*CSTX, *cstxproto.GraphProjectionReport, error) {
 	if err := contextError(ctx); err != nil {
 		return nil, nil, err
 	}
 	if filter == nil {
 		filter = &cstxproto.NodeFilter{}
 	}
-	eng, report, err := g.eng.graphFilterWithReasons(ctx, filter)
+	eng, report, err := g.eng.graphFilter(ctx, filter, detail)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -391,22 +331,6 @@ func (g *Graph) Elevate(ctx context.Context, conceptName string) (*CSTX, error) 
 		return nil, err
 	}
 	eng, err := g.eng.graphElevate(ctx, conceptName)
-	if err != nil {
-		return nil, err
-	}
-	return wrapRuntime(eng, "derived"), nil
-}
-
-// Union returns a new runtime holding everything in this graph and in other.
-// Neither input is modified; the caller must close the result.
-func (g *Graph) Union(ctx context.Context, other *Graph) (*CSTX, error) {
-	if err := contextError(ctx); err != nil {
-		return nil, err
-	}
-	if other == nil {
-		return nil, &Error{Code: CodeInvalidArgument, Operation: "graph.union", Message: "other must not be nil"}
-	}
-	eng, err := g.eng.graphUnion(ctx, other.eng)
 	if err != nil {
 		return nil, err
 	}

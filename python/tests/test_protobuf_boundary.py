@@ -40,7 +40,7 @@ def test_generated_messages_are_the_wire_contract() -> None:
 def test_python_runtime_reads_the_schema_named_payload() -> None:
     runtime = cstxpy.CSTX()
     runtime.extensions.enable("easm")
-    runtime.graph.add_nodes(_ip_graph("typed"))
+    runtime.graph.write(_ip_graph("typed"))
 
     node = cstx.Node.FromString(runtime.graph.node("ip:typed"))
     fields = {field.name: field for field in node.value.fields}
@@ -52,7 +52,7 @@ def test_python_runtime_reads_the_schema_named_payload() -> None:
 def test_python_runtime_exposes_typed_graph_stats() -> None:
     runtime = cstxpy.CSTX()
     runtime.extensions.enable("easm")
-    runtime.graph.add_nodes(_ip_graph("stats"))
+    runtime.graph.write(_ip_graph("stats"))
 
     stats = cstx.GraphStats.FromString(runtime.graph.stats())
 

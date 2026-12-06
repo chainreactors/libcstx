@@ -4,7 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+
+	"github.com/chainreactors/libcstx/go/proto/cstxproto"
 )
+
+func findNodeSchema(catalog *cstxproto.NodeTypeCatalog, nodeType string) *cstxproto.NodeType {
+	for _, entry := range catalog.GetSchemas() {
+		if entry.GetMetadata().GetFields()["node_type"].GetStringValue() == nodeType {
+			return entry
+		}
+	}
+	return nil
+}
 
 // What a Go consumer can ask about a type it declared at runtime.
 //
@@ -19,9 +30,13 @@ func TestDynamicExtensionRegistration(t *testing.T) {
 	fixture := loadDynamicFixture(t)
 	runtime := openDynamicRuntime(t, fixture)
 
-	ok, err := runtime.Extensions.Contains(ctx, "acme_asset")
-	if err != nil || !ok {
-		t.Fatalf("contains acme_asset = %v, %v; want true", ok, err)
+	catalog, err := runtime.Extensions.Schemas(ctx)
+	if err != nil {
+		t.Fatalf("schemas: %v", err)
+	}
+	schema := findNodeSchema(catalog, "acme_asset")
+	if schema == nil {
+		t.Fatalf("schemas missing acme_asset: %v", catalog.GetNodeTypes())
 	}
 
 	var document struct {
@@ -33,20 +48,13 @@ func TestDynamicExtensionRegistration(t *testing.T) {
 		t.Fatalf("document: %v", err)
 	}
 
-	schema, err := runtime.Extensions.Schema(ctx, "acme_asset")
-	if err != nil {
-		t.Fatalf("schema: %v", err)
-	}
 	want := "type.googleapis.com/" + document.Nodes["acme_asset"].Message
 	if schema.GetTypeUrl() != want {
 		t.Fatalf("type_url = %q; want %q", schema.GetTypeUrl(), want)
 	}
 
 	// A type the document never declared is not registered by accident.
-	if ok, err := runtime.Extensions.Contains(ctx, "acme_absent"); err != nil || ok {
-		t.Fatalf("contains acme_absent = %v, %v; want false", ok, err)
-	}
-	if _, err := runtime.Extensions.Schema(ctx, "acme_absent"); err == nil {
-		t.Fatal("schema of an undeclared type should fail")
+	if findNodeSchema(catalog, "acme_absent") != nil {
+		t.Fatal("schemas unexpectedly contains acme_absent")
 	}
 }

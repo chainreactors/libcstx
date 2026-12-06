@@ -88,6 +88,18 @@ class DiffDetail(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     DIFF_DETAIL_ENTITIES: _ClassVar[DiffDetail]
     DIFF_DETAIL_COUNTS: _ClassVar[DiffDetail]
 
+class WriteMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WRITE_MODE_UNSPECIFIED: _ClassVar[WriteMode]
+    WRITE_MODE_MERGE: _ClassVar[WriteMode]
+    WRITE_MODE_REPLACE: _ClassVar[WriteMode]
+
+class FilterDetail(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    FILTER_DETAIL_UNSPECIFIED: _ClassVar[FilterDetail]
+    FILTER_DETAIL_GRAPH_ONLY: _ClassVar[FilterDetail]
+    FILTER_DETAIL_WITH_REASONS: _ClassVar[FilterDetail]
+
 class RagRecordKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     RAG_RECORD_KIND_UNSPECIFIED: _ClassVar[RagRecordKind]
@@ -151,6 +163,12 @@ REPOSITORY_PLAN_ENTITIES: RepositoryPlanKind
 DIFF_DETAIL_UNSPECIFIED: DiffDetail
 DIFF_DETAIL_ENTITIES: DiffDetail
 DIFF_DETAIL_COUNTS: DiffDetail
+WRITE_MODE_UNSPECIFIED: WriteMode
+WRITE_MODE_MERGE: WriteMode
+WRITE_MODE_REPLACE: WriteMode
+FILTER_DETAIL_UNSPECIFIED: FilterDetail
+FILTER_DETAIL_GRAPH_ONLY: FilterDetail
+FILTER_DETAIL_WITH_REASONS: FilterDetail
 RAG_RECORD_KIND_UNSPECIFIED: RagRecordKind
 RAG_RECORD_NODE: RagRecordKind
 RAG_RECORD_RELATIONSHIP: RagRecordKind
@@ -223,9 +241,69 @@ class RuntimeConfig(_message.Message):
     __slots__ = ()
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
     CURSOR_PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
+    STORAGE_PATH_FIELD_NUMBER: _ClassVar[int]
+    STORAGE_DURABILITY_FIELD_NUMBER: _ClassVar[int]
+    STORAGE_CACHE_BYTES_FIELD_NUMBER: _ClassVar[int]
     project_id: str
     cursor_page_size: int
-    def __init__(self, project_id: _Optional[str] = ..., cursor_page_size: _Optional[int] = ...) -> None: ...
+    storage_path: str
+    storage_durability: str
+    storage_cache_bytes: int
+    def __init__(self, project_id: _Optional[str] = ..., cursor_page_size: _Optional[int] = ..., storage_path: _Optional[str] = ..., storage_durability: _Optional[str] = ..., storage_cache_bytes: _Optional[int] = ...) -> None: ...
+
+class StorageStats(_message.Message):
+    __slots__ = ()
+    TX_ID_FIELD_NUMBER: _ClassVar[int]
+    FILE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    LIVE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    DEAD_RATIO_FIELD_NUMBER: _ClassVar[int]
+    OBJECT_COUNT_FIELD_NUMBER: _ClassVar[int]
+    REF_COUNT_FIELD_NUMBER: _ClassVar[int]
+    SCHEMA_COUNT_FIELD_NUMBER: _ClassVar[int]
+    DELTA_CHAIN_LEN_FIELD_NUMBER: _ClassVar[int]
+    CACHE_HITS_FIELD_NUMBER: _ClassVar[int]
+    CACHE_MISSES_FIELD_NUMBER: _ClassVar[int]
+    CACHE_USED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    tx_id: int
+    file_bytes: int
+    live_bytes: int
+    dead_ratio: float
+    object_count: int
+    ref_count: int
+    schema_count: int
+    delta_chain_len: int
+    cache_hits: int
+    cache_misses: int
+    cache_used_bytes: int
+    def __init__(self, tx_id: _Optional[int] = ..., file_bytes: _Optional[int] = ..., live_bytes: _Optional[int] = ..., dead_ratio: _Optional[float] = ..., object_count: _Optional[int] = ..., ref_count: _Optional[int] = ..., schema_count: _Optional[int] = ..., delta_chain_len: _Optional[int] = ..., cache_hits: _Optional[int] = ..., cache_misses: _Optional[int] = ..., cache_used_bytes: _Optional[int] = ...) -> None: ...
+
+class VacuumStats(_message.Message):
+    __slots__ = ()
+    BYTES_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    BYTES_AFTER_FIELD_NUMBER: _ClassVar[int]
+    RECLAIMED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    LIVE_OBJECTS_FIELD_NUMBER: _ClassVar[int]
+    DROPPED_OBJECTS_FIELD_NUMBER: _ClassVar[int]
+    bytes_before: int
+    bytes_after: int
+    reclaimed_bytes: int
+    live_objects: int
+    dropped_objects: int
+    def __init__(self, bytes_before: _Optional[int] = ..., bytes_after: _Optional[int] = ..., reclaimed_bytes: _Optional[int] = ..., live_objects: _Optional[int] = ..., dropped_objects: _Optional[int] = ...) -> None: ...
+
+class VerifyStats(_message.Message):
+    __slots__ = ()
+    TX_ID_FIELD_NUMBER: _ClassVar[int]
+    VERIFIED_OBJECTS_FIELD_NUMBER: _ClassVar[int]
+    VERIFIED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    REFS_COUNT_FIELD_NUMBER: _ClassVar[int]
+    SCHEMAS_COUNT_FIELD_NUMBER: _ClassVar[int]
+    tx_id: int
+    verified_objects: int
+    verified_bytes: int
+    refs_count: int
+    schemas_count: int
+    def __init__(self, tx_id: _Optional[int] = ..., verified_objects: _Optional[int] = ..., verified_bytes: _Optional[int] = ..., refs_count: _Optional[int] = ..., schemas_count: _Optional[int] = ...) -> None: ...
 
 class StringList(_message.Message):
     __slots__ = ()

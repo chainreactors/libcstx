@@ -31,7 +31,7 @@ func TestParseAddNodesLink(t *testing.T) {
 		t.Fatalf("parsed %d nodes; want 4", len(batch.Nodes))
 	}
 
-	affected, err := rt.Graph.AddNodes(ctx, batch.Nodes)
+	affected, err := rt.Graph.Write(ctx, batch, cstxproto.WriteMode_WRITE_MODE_MERGE)
 	if err != nil {
 		t.Fatalf("add nodes: %v", err)
 	}

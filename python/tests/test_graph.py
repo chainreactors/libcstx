@@ -65,17 +65,17 @@ def _register(runtime: CSTX) -> None:
 def test_graph_methods_accept_and_return_only_protobuf() -> None:
     runtime = CSTX()
     _register(runtime)
-    assert runtime.graph.add_nodes(_graph([_ip("1.1.1.1")])) == 1
-    assert runtime.graph.add_nodes(_graph([_ip("1.1.1.1")])) == 0
+    assert runtime.graph.write(_graph([_ip("1.1.1.1")])) == 1
+    assert runtime.graph.write(_graph([_ip("1.1.1.1")])) == 0
 
     node = cstx.Node.FromString(runtime.graph.node("ip:1.1.1.1"))
     carried = {field.name: field.text for field in node.value.fields}
     assert carried["ip"] == "1.1.1.1"
 
-    assert runtime.graph.add_nodes(
+    assert runtime.graph.write(
         _graph([_ip("2.2.2.2")])
     ) == 1
-    assert runtime.graph.add_relationships(
+    assert runtime.graph.write(
         _graph(relationships=[_contain("ip:1.1.1.1", "ip:2.2.2.2")])
     ) == 1
     edge = cstx.Relationship.FromString(
@@ -93,7 +93,7 @@ def test_graph_methods_accept_and_return_only_protobuf() -> None:
 def test_typed_cursor_page_and_next_share_one_transport() -> None:
     runtime = CSTX()
     _register(runtime)
-    runtime.graph.add_nodes(_graph([_ip("2.2.2.2"), _ip("1.1.1.1", flags=NodeFlags.HONEYPOT)]))
+    runtime.graph.write(_graph([_ip("2.2.2.2"), _ip("1.1.1.1", flags=NodeFlags.HONEYPOT)]))
     cursor = runtime.graph.nodes(
         (cstx.NodeFilter(flags_any_mask=1 << 0)).SerializeToString(),  # easm: `honeypot`
         _window(order=cstx.SortOrder.SORT_ORDER_ID_ASC),
@@ -110,10 +110,10 @@ def test_typed_cursor_page_and_next_share_one_transport() -> None:
 def test_cursor_invalidation_and_typed_stats() -> None:
     runtime = CSTX()
     _register(runtime)
-    runtime.graph.add_nodes(_graph([_ip("1.1.1.1"), _ip("2.2.2.2")]))
+    runtime.graph.write(_graph([_ip("1.1.1.1"), _ip("2.2.2.2")]))
     cursor = runtime.graph.nodes(b"", _window())
     assert cstx.Node.FromString(next(cursor)).id == "ip:1.1.1.1"
-    runtime.graph.add_nodes(_graph([_ip("3.3.3.3")]))
+    runtime.graph.write(_graph([_ip("3.3.3.3")]))
     with pytest.raises(CSTXError) as error:
         cursor.next()
     assert error.value.code == "CURSOR_INVALIDATED"
@@ -127,11 +127,13 @@ def test_cursor_invalidation_and_typed_stats() -> None:
 def test_algorithms_return_typed_pages() -> None:
     runtime = CSTX()
     _register(runtime)
-    runtime.graph.add_nodes(_graph([_ip("a"), _ip("b")]))
-    runtime.graph.add_relationships(_graph(relationships=[_contain("ip:a", "ip:b")]))
+    runtime.graph.write(_graph([_ip("a"), _ip("b")]))
+    runtime.graph.write(_graph(relationships=[_contain("ip:a", "ip:b")]))
     assert runtime.graph.analyze(cstxpy.Algorithm.is_dag()) is True
     paths = runtime.graph.analyze(
-        cstxpy.Algorithm.shortest_paths("ip:a", "ip:b", direction="both")
+        cstxpy.Algorithm.shortest_paths(
+            "ip:a", "ip:b", direction=cstx.Direction.DIRECTION_BOTH
+        )
     )
     page = cstx.GraphResultPage.FromString(paths.page(limit=10, page=1))
     assert [list(item.node_ids) for item in page.paths.values] == [["ip:a", "ip:b"]]
@@ -142,17 +144,22 @@ def test_extension_introspection_is_protobuf() -> None:
     _register(runtime)
     catalog = cstx.ExtensionCatalog.FromString(runtime.extensions.list())
     assert any(item.name == "easm" for item in catalog.extensions)
-    schema = cstx.NodeType.FromString(runtime.extensions.schema("ip"))
-    assert schema.type_url
+    schemas = cstx.NodeTypeCatalog.FromString(runtime.extensions.schemas())
+    ip_schema = next(
+        entry
+        for entry in schemas.schemas
+        if entry.metadata.fields["node_type"].string_value == "ip"
+    )
+    assert ip_schema.type_url
 
 
 def test_rag_uses_protobuf_plan_and_results() -> None:
     runtime = CSTX()
     _register(runtime)
-    runtime.graph.add_nodes(_graph([_ip("1.1.1.1")]))
+    runtime.graph.write(_graph([_ip("1.1.1.1")]))
     # The document marks `ip` as non-semantic — an identity value is not useful
     # for semantic recall — so the record needs a field that is indexed.
-    runtime.graph.add_nodes(_graph([
+    runtime.graph.write(_graph([
         cstx.Node(
             id="ip:1.1.1.1", sources=["test"],
             value=_value("ip", ip="1.1.1.1", as_name="Example Networks"),
@@ -216,7 +223,7 @@ def test_every_exported_binding_has_documentation() -> None:
     for member in ("all_mask", "default_exclude_mask", "bit", "mask", "names"):
         assert inspect.getdoc(getattr(NodeFlags, member)), f"NodeFlags.{member}"
 
-    assert checked > 80, f"stub walk only reached {checked} members"
+    assert checked > 70, f"stub walk only reached {checked} members"
 
 
 def test_type_stub_documents_every_exported_class_and_method() -> None:
@@ -269,7 +276,7 @@ def test_flag_declared_above_bit_six_round_trips_through_protobuf() -> None:
                 fields=[cstx.EntityField(name="asset_id", text="a1")],
             ),
         )
-        db.graph.add_nodes(cstx.Graph(nodes=[node]).SerializeToString())
+        db.graph.write(cstx.Graph(nodes=[node]).SerializeToString())
 
         stored = cstx.Node.FromString(db.graph.node("acme_asset:a1"))
         assert stored.flags_mask == high
@@ -291,7 +298,7 @@ def test_flag_declared_above_bit_six_round_trips_through_protobuf() -> None:
                 fields=[cstx.EntityField(name="asset_id", text="a2")],
             ),
         )
-        db.graph.add_nodes(cstx.Graph(nodes=[undeclared]).SerializeToString())
+        db.graph.write(cstx.Graph(nodes=[undeclared]).SerializeToString())
         assert cstx.Node.FromString(db.graph.node("acme_asset:a2")).flags_mask == 1 << 55
     finally:
         db.close()

@@ -28,7 +28,7 @@ func TestRepositoryEntitiesHydratesLessThanACheckout(t *testing.T) {
 	for i := range width {
 		nodes = append(nodes, domainNode(fmt.Sprintf("filler-%d.example", i)))
 	}
-	if _, err := writer.Graph.AddNodes(testContext, nodes); err != nil {
+	if _, err := writer.Graph.Write(testContext, &cstxproto.Graph{Nodes: nodes}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add nodes: %v", err)
 	}
 
