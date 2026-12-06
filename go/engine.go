@@ -14,33 +14,29 @@ type engine interface {
 	close() error
 
 	lastChange(context.Context) (*cstxproto.GraphChangeSet, error)
+	vacuum(context.Context) (*cstxproto.VacuumStats, error)
+	verify(context.Context) (*cstxproto.VerifyStats, error)
+	storageStats(context.Context) (*cstxproto.StorageStats, error)
+	sync(context.Context) error
+	refresh(context.Context) (bool, error)
 
 	extensionRegister(context.Context, *cstxproto.ExtensionContract) error
-	extensionExportContract(context.Context) (cstxproto.ExtensionContract, error)
+	extensionExportContract(context.Context) (*cstxproto.ExtensionContract, error)
 	extensionEnable(context.Context, string) error
 	extensionList(context.Context) (*cstxproto.ExtensionCatalog, error)
-	extensionInfo(context.Context, string) (*cstxproto.ExtensionInfo, error)
-	extensionContains(context.Context, string) (bool, error)
-	extensionSchema(context.Context, string) (cstxproto.NodeType, error)
-	extensionSchemas(context.Context) (cstxproto.NodeTypeCatalog, error)
-	extensionParsesArtifact(context.Context, string) (bool, error)
-	extensionAnchorConcepts(context.Context) (cstxproto.AnchorConceptCatalog, error)
+	extensionSchemas(context.Context) (*cstxproto.NodeTypeCatalog, error)
+	extensionAnchorConcepts(context.Context) (*cstxproto.AnchorConceptCatalog, error)
 
 	graphParse(context.Context, *cstxproto.ParserPayload) (*cstxproto.Graph, uint64, error)
-	graphAddNodes(context.Context, []*cstxproto.Node) (uint64, error)
-	graphReplaceNodes(context.Context, []*cstxproto.Node) (uint64, error)
-	graphAddRelationships(context.Context, []*cstxproto.Relationship) (uint64, error)
-	graphAddRelationship(context.Context, *cstxproto.Relationship) (*cstxproto.Relationship, error)
-	graphDeleteNodes(context.Context, []string) (uint64, error)
-	graphDeleteRelationships(context.Context, []string) (uint64, error)
+	graphWrite(context.Context, *cstxproto.Graph, cstxproto.WriteMode) (uint64, error)
+	graphDelete(context.Context, *cstxproto.GraphSelection) (uint64, error)
 	graphNode(context.Context, string) (*cstxproto.Node, error)
 	graphFindNode(context.Context, string) (*cstxproto.Node, error)
 	graphRelationship(context.Context, string) (*cstxproto.Relationship, error)
 	graphContains(context.Context, string) (bool, error)
 	graphNodeCount(context.Context) (uint64, error)
 	graphRelationshipCount(context.Context) (uint64, error)
-	graphNodeTypes(context.Context) ([]string, error)
-	graphDegree(context.Context, string, string) (uint64, error)
+	graphDegree(context.Context, string, cstxproto.Direction) (uint64, error)
 	graphStats(context.Context) (*cstxproto.GraphStats, error)
 	graphNodes(context.Context, *cstxproto.NodeQuery) (graphCursor, error)
 	graphRelationships(context.Context, *cstxproto.RelationshipQuery) (graphCursor, error)
@@ -57,10 +53,8 @@ type engine interface {
 	graphSubgraph(context.Context, []string, uint32) (engine, error)
 	graphQuerySubgraph(context.Context, *cstxproto.GraphQuery) (engine, error)
 	graphInducedSubgraph(context.Context, []string, []string) (engine, error)
-	graphFilter(context.Context, *cstxproto.NodeFilter) (engine, error)
-	graphFilterWithReasons(context.Context, *cstxproto.NodeFilter) (engine, *cstxproto.GraphProjectionReport, error)
+	graphFilter(context.Context, *cstxproto.NodeFilter, cstxproto.FilterDetail) (engine, *cstxproto.GraphProjectionReport, error)
 	graphElevate(context.Context, string) (engine, error)
-	graphUnion(context.Context, engine) (engine, error)
 	graphDifference(context.Context, engine, string) (engine, error)
 	graphMerge(context.Context, engine) (uint64, error)
 
@@ -100,12 +94,6 @@ type ragIndexSession interface {
 	metadata(context.Context) (*cstxproto.RagIndexResult, error)
 	pending(context.Context, int, int) (*cstxproto.RagRecordPage, error)
 	deletes(context.Context) ([]string, error)
-	records(context.Context) (ragRecordIterator, error)
-	close()
-}
-
-type ragRecordIterator interface {
-	next(context.Context) (*cstxproto.RagRecord, bool, error)
 	close()
 }
 

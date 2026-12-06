@@ -58,7 +58,7 @@ def _register(runtime: cstxpy.CSTX) -> None:
 def test_conformance_fixture_uses_typed_protobuf_transport() -> None:
     runtime = cstxpy.CSTX()
     _register(runtime)
-    runtime.graph.add_nodes(_graph(FIXTURE))
+    runtime.graph.write(_graph(FIXTURE))
 
     expected = FIXTURE["expected"]
     assert runtime.graph.node_count() == expected["node_count"]

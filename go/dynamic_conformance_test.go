@@ -178,7 +178,7 @@ func TestDynamicExtensionRelationRoundTrips(t *testing.T) {
 		Sources:  []string{"test"},
 		Value:    &cstxproto.RelationshipValue{RelationshipType: fixture.Relation.RelationType},
 	}
-	if _, err := runtime.Graph.AddRelationships(ctx, []*cstxproto.Relationship{edge}); err != nil {
+	if _, err := runtime.Graph.Write(ctx, &cstxproto.Graph{Relationships: []*cstxproto.Relationship{edge}}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add_relationships: %v", err)
 	}
 

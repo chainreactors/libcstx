@@ -27,15 +27,19 @@ func appNode(t *testing.T, identifier, title string) *cstxproto.Node {
 func ragRuntime(t *testing.T) *CSTX {
 	t.Helper()
 	rt := openRuntime(t)
-	if _, err := rt.Graph.AddNodes(testContext, []*cstxproto.Node{
-		appNode(t, "admin", "nginx admin console"),
-	}); err != nil {
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{
+		Nodes: []*cstxproto.Node{
+			appNode(t, "admin", "nginx admin console"),
+		},
+	}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add app node: %v", err)
 	}
 	addDomain(t, rt, "rag-target.example")
-	if _, err := rt.Graph.AddRelationships(testContext, []*cstxproto.Relationship{
-		usesRelationship("app:admin", "domain:rag-target.example"),
-	}); err != nil {
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{
+		Relationships: []*cstxproto.Relationship{
+			usesRelationship("app:admin", "domain:rag-target.example"),
+		},
+	}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add relationship: %v", err)
 	}
 	return rt

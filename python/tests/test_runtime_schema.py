@@ -415,7 +415,7 @@ def test_derived_annotation_survives_the_column_it_lands_in():
             _entity_field(name, payload[name]) for name in sorted(payload)
         )
         graph = cstx_proto.Graph(nodes=[cstx_proto.Node(id="probe_node:k-1", value=value)])
-        runtime.graph.add_nodes(graph.SerializeToString())
+        runtime.graph.write(graph.SerializeToString())
 
         stored = cstx_proto.Node.FromString(runtime.graph.node("probe_node:k-1"))
         read_back = {

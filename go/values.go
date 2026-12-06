@@ -1,9 +1,10 @@
 package cstx
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/chainreactors/libcstx/go/proto/cstxproto"
 )
@@ -25,7 +26,7 @@ func (g *Graph) AddNodeValues(ctx context.Context, nodeType string, values NodeV
 	if err != nil {
 		return 0, err
 	}
-	return g.AddNodes(ctx, []*cstxproto.Node{node})
+	return g.Write(ctx, &cstxproto.Graph{Nodes: []*cstxproto.Node{node}}, cstxproto.WriteMode_WRITE_MODE_MERGE)
 }
 
 // NodeValueOption sets one non-payload field on a value-shaped node.
@@ -62,12 +63,19 @@ func ValueNode(nodeType string, values NodeValues, options ...NodeValueOption) (
 // silent coercion here: a number stored as text is a field the encoder cannot
 // reproduce, which the runtime refuses at registration for the same reason.
 func EntityValue(nodeType string, values NodeValues) (*cstxproto.EntityValue, error) {
+	if len(values) == 0 {
+		return &cstxproto.EntityValue{NodeType: nodeType}, nil
+	}
+	backing := make([]cstxproto.EntityField, len(values))
 	fields := make([]*cstxproto.EntityField, 0, len(values))
+	idx := 0
 	for name, value := range values {
-		field := &cstxproto.EntityField{Name: name}
-		switch typed := value.(type) {
-		case nil:
+		if value == nil {
 			continue
+		}
+		field := &backing[idx]
+		field.Name = name
+		switch typed := value.(type) {
 		case string:
 			field.Value = &cstxproto.EntityField_Text{Text: typed}
 		case bool:
@@ -86,10 +94,13 @@ func EntityValue(nodeType string, values NodeValues) (*cstxproto.EntityValue, er
 			return nil, fmt.Errorf("cstx: field %q has unsupported type %T", name, value)
 		}
 		fields = append(fields, field)
+		idx++
 	}
 	// Sorted so one map produces one message: Go randomizes map iteration, and
 	// the payload is content, not a bag.
-	sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
+	slices.SortFunc(fields, func(a, b *cstxproto.EntityField) int {
+		return cmp.Compare(a.Name, b.Name)
+	})
 	return &cstxproto.EntityValue{NodeType: nodeType, Fields: fields}, nil
 }
 

@@ -33,7 +33,7 @@ func TestRepositoryHistoryHydratesOnlyEntityPostings(t *testing.T) {
 		trackedNode := domainNode("tracked.example")
 		trackedNode.Id = stringPtr(tracked)
 		trackedNode.Annotations = &structpb.Struct{Fields: map[string]*structpb.Value{"round": structpb.NewNumberValue(float64(round))}}
-		if _, err := writer.Graph.AddNodes(testContext, []*cstxproto.Node{trackedNode}); err != nil {
+		if _, err := writer.Graph.Write(testContext, &cstxproto.Graph{Nodes: []*cstxproto.Node{trackedNode}}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 			t.Fatalf("round %d tracked node: %v", round, err)
 		}
 		// ...surrounded by nodes that do not, so the snapshot is wide while the
@@ -42,7 +42,7 @@ func TestRepositoryHistoryHydratesOnlyEntityPostings(t *testing.T) {
 		for i := range width {
 			filler = append(filler, domainNode(fmt.Sprintf("filler-%d-%d.example", round, i)))
 		}
-		if _, err := writer.Graph.AddNodes(testContext, filler); err != nil {
+		if _, err := writer.Graph.Write(testContext, &cstxproto.Graph{Nodes: filler}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 			t.Fatalf("round %d filler: %v", round, err)
 		}
 

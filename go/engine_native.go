@@ -28,8 +28,11 @@ type nativeEngine struct {
 
 func newEngine(config runtimeConfig) (engine, error) {
 	payload, err := proto.Marshal(&cstxproto.RuntimeConfig{
-		ProjectId:      config.projectID,
-		CursorPageSize: uint64(config.cursorPageSize),
+		ProjectId:         config.projectID,
+		CursorPageSize:    uint64(config.cursorPageSize),
+		StoragePath:       config.storagePath,
+		StorageDurability: config.storageDurability,
+		StorageCacheBytes: config.storageCacheBytes,
 	})
 	if err != nil {
 		return nil, err
@@ -137,34 +140,19 @@ func (e *nativeEngine) graphInducedSubgraph(_ context.Context, nodeIDs, relation
 		})
 }
 
-func (e *nativeEngine) graphFilter(_ context.Context, filter *cstxproto.NodeFilter) (engine, error) {
-	payload, err := proto.Marshal(filter)
-	if err != nil {
-		return nil, err
-	}
-	return e.derivedHandle("graph.filter", payload,
-		func(handle *C.CstxHandle, request C.CstxSlice, output **C.CstxHandle, errBuf *C.CstxBuffer) C.CstxStatusCode {
-			return C.cstx_graph_filter(handle, request, output, errBuf)
-		})
-}
-
-func (e *nativeEngine) graphFilterWithReasons(_ context.Context, filter *cstxproto.NodeFilter) (engine, *cstxproto.GraphProjectionReport, error) {
+func (e *nativeEngine) graphFilter(_ context.Context, filter *cstxproto.NodeFilter, detail cstxproto.FilterDetail) (engine, *cstxproto.GraphProjectionReport, error) {
 	payload, err := proto.Marshal(filter)
 	if err != nil {
 		return nil, nil, err
 	}
 	var handle *C.CstxHandle
-	details, err := bufferResult("graph.filter_with_reasons", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_graph_filter_with_reasons(e.handle, byteSlice(payload), &handle, out, errBuf)
+	var report cstxproto.GraphProjectionReport
+	if err := unmarshalBufferResult("graph.filter", &report, func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_graph_filter(e.handle, byteSlice(payload), C.int32_t(detail), &handle, out, errBuf)
 		runtime.KeepAlive(payload)
 		return rc
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, nil, err
-	}
-	var report cstxproto.GraphProjectionReport
-	if err := proto.Unmarshal(details, &report); err != nil {
-		return nil, nil, fmt.Errorf("cstx: decode graph projection report protobuf: %w", err)
 	}
 	return adoptHandle(handle), &report, nil
 }
@@ -177,20 +165,6 @@ func (e *nativeEngine) graphElevate(_ context.Context, conceptName string) (engi
 		return rc
 	})
 	if err != nil {
-		return nil, err
-	}
-	return adoptHandle(handle), nil
-}
-
-func (e *nativeEngine) graphUnion(_ context.Context, other engine) (engine, error) {
-	right, err := peerHandle(other, "graph.union")
-	if err != nil {
-		return nil, err
-	}
-	var handle *C.CstxHandle
-	if err := statusCall("graph.union", func(errBuf *C.CstxBuffer) C.CstxStatusCode {
-		return C.cstx_graph_union(e.handle, right, &handle, errBuf)
-	}); err != nil {
 		return nil, err
 	}
 	return adoptHandle(handle), nil
@@ -222,25 +196,13 @@ func (e *nativeEngine) graphMerge(_ context.Context, other engine) (uint64, erro
 	})
 }
 
-func (e *nativeEngine) graphDeleteNodes(_ context.Context, nodeIDs []string) (uint64, error) {
-	payload, err := proto.Marshal(&cstxproto.GraphSelection{NodeIds: nodeIDs})
+func (e *nativeEngine) graphDelete(_ context.Context, selection *cstxproto.GraphSelection) (uint64, error) {
+	payload, err := proto.Marshal(selection)
 	if err != nil {
 		return 0, err
 	}
-	return countResult("graph.delete_nodes", func(out *C.uint64_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_graph_delete_nodes(e.handle, byteSlice(payload), out, errBuf)
-		runtime.KeepAlive(payload)
-		return rc
-	})
-}
-
-func (e *nativeEngine) graphDeleteRelationships(_ context.Context, relationshipIDs []string) (uint64, error) {
-	payload, err := proto.Marshal(&cstxproto.GraphSelection{RelationshipIds: relationshipIDs})
-	if err != nil {
-		return 0, err
-	}
-	return countResult("graph.delete_relationships", func(out *C.uint64_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_graph_delete_relationships(e.handle, byteSlice(payload), out, errBuf)
+	return countResult("graph.delete", func(out *C.uint64_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_graph_delete(e.handle, byteSlice(payload), out, errBuf)
 		runtime.KeepAlive(payload)
 		return rc
 	})
@@ -302,27 +264,34 @@ func statusCodeFallback(code C.CstxStatusCode) Code {
 	}
 }
 
-func statusError(rc C.CstxStatusCode, op string, errBuf *C.CstxBuffer) error {
-	defer C.cstx_buffer_free(errBuf)
-	if rc == C.CSTX_OK {
+func freeBuffer(buffer *C.CstxBuffer) {
+	if buffer.data != nil {
+		C.cstx_buffer_free(buffer)
+	}
+}
+
+// bufferBytes returns a temporary slice over a native buffer without copying.
+// The view is only valid until freeBuffer(buffer) is called.
+func bufferBytes(buffer *C.CstxBuffer) []byte {
+	if buffer.data == nil || buffer.len == 0 {
 		return nil
 	}
-	cerr := parseError(takeBuffer(errBuf), statusCodeFallback(rc))
+	return unsafe.Slice((*byte)(unsafe.Pointer(buffer.data)), int(buffer.len))
+}
+
+func statusError(rc C.CstxStatusCode, op string, errBuf *C.CstxBuffer) error {
+	if rc == C.CSTX_OK {
+		if errBuf.data != nil {
+			C.cstx_buffer_free(errBuf)
+		}
+		return nil
+	}
+	defer freeBuffer(errBuf)
+	cerr := parseError(bufferBytes(errBuf), statusCodeFallback(rc))
 	if cerr.Operation == "" {
 		cerr.Operation = op
 	}
 	return cerr
-}
-
-func takeBuffer(buffer *C.CstxBuffer) []byte {
-	defer C.cstx_buffer_free(buffer)
-	if buffer.data == nil || buffer.len == 0 {
-		return []byte{}
-	}
-	source := unsafe.Slice((*byte)(unsafe.Pointer(buffer.data)), int(buffer.len))
-	result := make([]byte, len(source))
-	copy(result, source)
-	return result
 }
 
 func statusCall(op string, call func(errBuf *C.CstxBuffer) C.CstxStatusCode) error {
@@ -330,21 +299,49 @@ func statusCall(op string, call func(errBuf *C.CstxBuffer) C.CstxStatusCode) err
 	return statusError(call(&errBuf), op, &errBuf)
 }
 
-func bufferResult(op string, call func(out, errBuf *C.CstxBuffer) C.CstxStatusCode) ([]byte, error) {
+// unmarshalBufferResult decodes a protobuf message directly from the native C
+// buffer before freeing it. google.golang.org/protobuf always copies bytes and
+// strings into Go-owned storage during Unmarshal, so skipping an intermediate
+// Go []byte copy saves one full-payload allocation per FFI call.
+func unmarshalBufferResult(op string, message proto.Message, call func(out, errBuf *C.CstxBuffer) C.CstxStatusCode) error {
 	var out, errBuf C.CstxBuffer
 	if err := statusError(call(&out, &errBuf), op, &errBuf); err != nil {
-		C.cstx_buffer_free(&out)
+		freeBuffer(&out)
+		return err
+	}
+	defer freeBuffer(&out)
+	if err := proto.Unmarshal(bufferBytes(&out), message); err != nil {
+		return fmt.Errorf("cstx: decode %T protobuf for %s: %w", message, op, err)
+	}
+	return nil
+}
+
+// protoResult is the protobuf member of this family. Structured data crosses
+// the ABI as a generated message, so this is the shape most native calls need;
+// the other helpers cover the scalar returns.
+//
+// T is the message and PT its pointer, which is what protobuf methods are
+// declared on and what every caller wants back. Returning the message by value
+// instead would copy its internal MessageState, mutex included.
+func protoResult[T any, PT interface {
+	*T
+	proto.Message
+}](op string, call func(out, errBuf *C.CstxBuffer) C.CstxStatusCode) (PT, error) {
+	message := PT(new(T))
+	if err := unmarshalBufferResult(op, message, call); err != nil {
 		return nil, err
 	}
-	return takeBuffer(&out), nil
+	return message, nil
 }
 
 func textResult(op string, call func(out, errBuf *C.CstxBuffer) C.CstxStatusCode) (string, error) {
-	data, err := bufferResult(op, call)
-	if err != nil {
+	var out, errBuf C.CstxBuffer
+	if err := statusError(call(&out, &errBuf), op, &errBuf); err != nil {
+		freeBuffer(&out)
 		return "", err
 	}
-	return string(data), nil
+	defer freeBuffer(&out)
+	return string(bufferBytes(&out)), nil
 }
 
 func countResult(op string, call func(out *C.uint64_t, errBuf *C.CstxBuffer) C.CstxStatusCode) (uint64, error) {
@@ -365,27 +362,42 @@ func boolResult(op string, call func(out *C.uint8_t, errBuf *C.CstxBuffer) C.Cst
 	return out != 0, nil
 }
 
-func boolByte(value bool) uint8 {
-	if value {
-		return 1
-	}
-	return 0
-}
-
 // --- runtime -------------------------------------------------------------
 
 func (e *nativeEngine) lastChange(_ context.Context) (*cstxproto.GraphChangeSet, error) {
-	data, err := bufferResult("cstx.last_change", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.GraphChangeSet]("cstx.last_change", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		return C.cstx_last_change(e.handle, out, errBuf)
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.GraphChangeSet
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, fmt.Errorf("cstx: decode change set protobuf: %w", err)
-	}
-	return &wire, nil
+}
+
+func (e *nativeEngine) vacuum(_ context.Context) (*cstxproto.VacuumStats, error) {
+	return protoResult[cstxproto.VacuumStats]("cstx.vacuum", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		return C.cstx_vacuum(e.handle, out, errBuf)
+	})
+}
+
+func (e *nativeEngine) verify(_ context.Context) (*cstxproto.VerifyStats, error) {
+	return protoResult[cstxproto.VerifyStats]("cstx.verify", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		return C.cstx_verify(e.handle, out, errBuf)
+	})
+}
+
+func (e *nativeEngine) storageStats(_ context.Context) (*cstxproto.StorageStats, error) {
+	return protoResult[cstxproto.StorageStats]("cstx.storage_stats", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		return C.cstx_storage_stats(e.handle, out, errBuf)
+	})
+}
+
+func (e *nativeEngine) sync(_ context.Context) error {
+	return statusCall("cstx.sync", func(errBuf *C.CstxBuffer) C.CstxStatusCode {
+		return C.cstx_sync(e.handle, errBuf)
+	})
+}
+
+func (e *nativeEngine) refresh(_ context.Context) (bool, error) {
+	return boolResult("cstx.refresh", func(out *C.uint8_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		return C.cstx_refresh(e.handle, out, errBuf)
+	})
 }
 
 // --- extensions ----------------------------------------------------------
@@ -402,18 +414,10 @@ func (e *nativeEngine) extensionRegister(_ context.Context, contract *cstxproto.
 	})
 }
 
-func (e *nativeEngine) extensionExportContract(_ context.Context) (cstxproto.ExtensionContract, error) {
-	data, err := bufferResult("extensions.export_contract", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+func (e *nativeEngine) extensionExportContract(_ context.Context) (*cstxproto.ExtensionContract, error) {
+	return protoResult[cstxproto.ExtensionContract]("extensions.export_contract", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		return C.cstx_extension_export_contract(e.handle, out, errBuf)
 	})
-	if err != nil {
-		return cstxproto.ExtensionContract{}, err
-	}
-	var value cstxproto.ExtensionContract
-	if err := proto.Unmarshal(data, &value); err != nil {
-		return cstxproto.ExtensionContract{}, fmt.Errorf("cstx: decode extensions.export_contract protobuf: %w", err)
-	}
-	return value, nil
 }
 
 func (e *nativeEngine) extensionEnable(_ context.Context, name string) error {
@@ -425,182 +429,106 @@ func (e *nativeEngine) extensionEnable(_ context.Context, name string) error {
 }
 
 func (e *nativeEngine) extensionList(_ context.Context) (*cstxproto.ExtensionCatalog, error) {
-	data, err := bufferResult("extensions.list", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode { return C.cstx_extension_list(e.handle, out, errBuf) })
-	if err != nil {
-		return nil, err
-	}
-	var value cstxproto.ExtensionCatalog
-	if err := proto.Unmarshal(data, &value); err != nil {
-		return nil, err
-	}
-	return &value, nil
-}
-
-func (e *nativeEngine) extensionInfo(_ context.Context, name string) (*cstxproto.ExtensionInfo, error) {
-	data, err := bufferResult("extensions.info", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_extension_info(e.handle, stringSlice(name), out, errBuf)
-		runtime.KeepAlive(name)
-		return rc
-	})
-	if err != nil {
-		return nil, err
-	}
-	var value cstxproto.ExtensionInfo
-	if err := proto.Unmarshal(data, &value); err != nil {
-		return nil, err
-	}
-	return &value, nil
-}
-
-func (e *nativeEngine) extensionContains(_ context.Context, nodeType string) (bool, error) {
-	return boolResult("extensions.contains", func(out *C.uint8_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_extension_contains(e.handle, stringSlice(nodeType), out, errBuf)
-		runtime.KeepAlive(nodeType)
-		return rc
+	return protoResult[cstxproto.ExtensionCatalog]("extensions.list", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		return C.cstx_extension_list(e.handle, out, errBuf)
 	})
 }
 
-func (e *nativeEngine) extensionSchema(_ context.Context, nodeType string) (cstxproto.NodeType, error) {
-	data, err := bufferResult("extensions.schema", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_extension_schema(e.handle, stringSlice(nodeType), out, errBuf)
-		runtime.KeepAlive(nodeType)
-		return rc
-	})
-	if err != nil {
-		return cstxproto.NodeType{}, err
-	}
-	var value cstxproto.NodeType
-	if err := proto.Unmarshal(data, &value); err != nil {
-		return cstxproto.NodeType{}, err
-	}
-	return value, nil
-}
-
-func (e *nativeEngine) extensionSchemas(_ context.Context) (cstxproto.NodeTypeCatalog, error) {
-	data, err := bufferResult("extensions.schemas", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+func (e *nativeEngine) extensionSchemas(_ context.Context) (*cstxproto.NodeTypeCatalog, error) {
+	return protoResult[cstxproto.NodeTypeCatalog]("extensions.schemas", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		return C.cstx_extension_schemas(e.handle, out, errBuf)
 	})
-	if err != nil {
-		return cstxproto.NodeTypeCatalog{}, err
-	}
-	var value cstxproto.NodeTypeCatalog
-	if err := proto.Unmarshal(data, &value); err != nil {
-		return cstxproto.NodeTypeCatalog{}, err
-	}
-	return value, nil
 }
 
-func (e *nativeEngine) extensionParsesArtifact(_ context.Context, artifact string) (bool, error) {
-	return boolResult("extensions.parses_artifact", func(out *C.uint8_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_extension_parses_artifact(e.handle, stringSlice(artifact), out, errBuf)
-		runtime.KeepAlive(artifact)
-		return rc
-	})
-}
-
-func (e *nativeEngine) extensionAnchorConcepts(_ context.Context) (cstxproto.AnchorConceptCatalog, error) {
-	data, err := bufferResult("extensions.anchor_concepts", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+func (e *nativeEngine) extensionAnchorConcepts(_ context.Context) (*cstxproto.AnchorConceptCatalog, error) {
+	return protoResult[cstxproto.AnchorConceptCatalog]("extensions.anchor_concepts", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		return C.cstx_extension_anchor_concepts(e.handle, out, errBuf)
 	})
-	if err != nil {
-		return cstxproto.AnchorConceptCatalog{}, err
-	}
-	var value cstxproto.AnchorConceptCatalog
-	if err := proto.Unmarshal(data, &value); err != nil {
-		return cstxproto.AnchorConceptCatalog{}, err
-	}
-	return value, nil
 }
 
 // --- graph ---------------------------------------------------------------
 
 func (e *nativeEngine) graphParse(_ context.Context, payload *cstxproto.ParserPayload) (*cstxproto.Graph, uint64, error) {
-	graph, records, err := e.graphParseWire(context.Background(), payload)
+	if payload == nil {
+		return nil, 0, &Error{Code: CodeInvalidArgument, Operation: "graph.parse", Message: "payload must not be nil"}
+	}
+	encoded, err := proto.Marshal(payload)
 	if err != nil {
 		return nil, 0, err
 	}
-	return &graph, records, nil
+	// Not protoResult: this is the only native call with a second out parameter.
+	var records C.uint64_t
+	var out, errBuf C.CstxBuffer
+	rc := C.cstx_graph_parse(e.handle, byteSlice(encoded), &records, &out, &errBuf)
+	runtime.KeepAlive(encoded)
+	if err := statusError(rc, "graph.parse", &errBuf); err != nil {
+		freeBuffer(&out)
+		return nil, 0, err
+	}
+	defer freeBuffer(&out)
+	graph := &cstxproto.Graph{}
+	if err := proto.Unmarshal(bufferBytes(&out), graph); err != nil {
+		return nil, 0, fmt.Errorf("cstx: decode graph protobuf for graph.parse: %w", err)
+	}
+	return graph, uint64(records), nil
 }
 
 func (e *nativeEngine) graphLink(_ context.Context, nodeIDs []string, dataSource string) (*cstxproto.GraphLinkResult, error) {
-	result, err := e.graphLinkWire(context.Background(), nodeIDs, dataSource)
+	selection, err := proto.Marshal(&cstxproto.GraphSelection{NodeIds: nodeIDs})
 	if err != nil {
 		return nil, err
 	}
-	return &result, nil
+	return protoResult[cstxproto.GraphLinkResult]("graph.link", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_graph_link(e.handle, byteSlice(selection), stringSlice(dataSource), out, errBuf)
+		runtime.KeepAlive(selection)
+		runtime.KeepAlive(dataSource)
+		return rc
+	})
 }
 
-func (e *nativeEngine) graphAddNodes(_ context.Context, nodes []*cstxproto.Node) (uint64, error) {
-	return e.graphAddNodesWire(context.Background(), &cstxproto.Graph{Nodes: nodes})
-}
-
-func (e *nativeEngine) graphReplaceNodes(_ context.Context, nodes []*cstxproto.Node) (uint64, error) {
-	return e.graphReplaceNodesWire(context.Background(), &cstxproto.Graph{Nodes: nodes})
-}
-
-func (e *nativeEngine) graphAddRelationships(_ context.Context, relationships []*cstxproto.Relationship) (uint64, error) {
-	return e.graphAddRelationshipsWire(context.Background(), &cstxproto.Graph{Relationships: relationships})
-}
-
-func (e *nativeEngine) graphAddRelationship(_ context.Context, relationship *cstxproto.Relationship) (*cstxproto.Relationship, error) {
-	value, err := e.graphAddRelationshipWire(context.Background(), relationship)
+// graphWrite serializes one Graph aggregate and reports how many elements the
+// native side actually changed. The three batch writes differ only in which C
+// symbol they reach.
+func (e *nativeEngine) graphWrite(_ context.Context, graph *cstxproto.Graph, mode cstxproto.WriteMode) (uint64, error) {
+	payload, err := proto.Marshal(graph)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return &value, nil
+	return countResult("graph.write", func(out *C.uint64_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_graph_write(e.handle, byteSlice(payload), C.int32_t(mode), out, errBuf)
+		runtime.KeepAlive(payload)
+		return rc
+	})
 }
 
 func (e *nativeEngine) graphNode(_ context.Context, nodeID string) (*cstxproto.Node, error) {
-	node, err := e.graphNodeWire(context.Background(), nodeID)
-	if err != nil {
-		return nil, err
-	}
-	return &node, nil
+	return protoResult[cstxproto.Node]("graph.node", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_graph_node(e.handle, stringSlice(nodeID), out, errBuf)
+		runtime.KeepAlive(nodeID)
+		return rc
+	})
 }
 
 func (e *nativeEngine) graphRelationship(_ context.Context, relationshipID string) (*cstxproto.Relationship, error) {
-	relationship, err := e.graphRelationshipWire(context.Background(), relationshipID)
-	if err != nil {
-		return nil, err
-	}
-	return &relationship, nil
+	return protoResult[cstxproto.Relationship]("graph.relationship", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_graph_relationship(e.handle, stringSlice(relationshipID), out, errBuf)
+		runtime.KeepAlive(relationshipID)
+		return rc
+	})
 }
 
 func (e *nativeEngine) graphFindNode(_ context.Context, identifier string) (*cstxproto.Node, error) {
-	data, err := bufferResult("graph.find_node", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.Node]("graph.find_node", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_graph_find_node(e.handle, stringSlice(identifier), out, errBuf)
 		runtime.KeepAlive(identifier)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var node cstxproto.Node
-	if err := proto.Unmarshal(data, &node); err != nil {
-		return nil, fmt.Errorf("cstx: decode node protobuf: %w", err)
-	}
-	return &node, nil
 }
 
-func (e *nativeEngine) graphNodeTypes(_ context.Context) ([]string, error) {
-	data, err := bufferResult("graph.node_types", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		return C.cstx_graph_node_types(e.handle, out, errBuf)
-	})
-	if err != nil {
-		return nil, err
-	}
-	var catalog cstxproto.NodeTypeCatalog
-	if err := proto.Unmarshal(data, &catalog); err != nil {
-		return nil, fmt.Errorf("cstx: decode node type catalog protobuf: %w", err)
-	}
-	return catalog.GetNodeTypes(), nil
-}
-
-func (e *nativeEngine) graphDegree(_ context.Context, nodeID, direction string) (uint64, error) {
+func (e *nativeEngine) graphDegree(_ context.Context, nodeID string, direction cstxproto.Direction) (uint64, error) {
 	return countResult("graph.degree", func(out *C.uint64_t, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_graph_degree(e.handle, stringSlice(nodeID), stringSlice(direction), out, errBuf)
+		rc := C.cstx_graph_degree(e.handle, stringSlice(nodeID), C.int32_t(direction), out, errBuf)
 		runtime.KeepAlive(nodeID)
-		runtime.KeepAlive(direction)
 		return rc
 	})
 }
@@ -630,19 +558,11 @@ func (e *nativeEngine) graphPatchNodeAnnotations(_ context.Context, update *cstx
 }
 
 func (e *nativeEngine) graphFindAnchors(_ context.Context, conceptName string) (*cstxproto.GraphAnchorCatalog, error) {
-	data, err := bufferResult("graph.find_anchors", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.GraphAnchorCatalog]("graph.find_anchors", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_graph_find_anchors(e.handle, stringSlice(conceptName), out, errBuf)
 		runtime.KeepAlive(conceptName)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var catalog cstxproto.GraphAnchorCatalog
-	if err := proto.Unmarshal(data, &catalog); err != nil {
-		return nil, fmt.Errorf("cstx: decode graph anchor catalog protobuf: %w", err)
-	}
-	return &catalog, nil
 }
 
 func (e *nativeEngine) graphContains(_ context.Context, nodeID string) (bool, error) {
@@ -666,17 +586,9 @@ func (e *nativeEngine) graphRelationshipCount(_ context.Context) (uint64, error)
 }
 
 func (e *nativeEngine) graphStats(_ context.Context) (*cstxproto.GraphStats, error) {
-	data, err := bufferResult("graph.stats", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.GraphStats]("graph.stats", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		return C.cstx_graph_stats(e.handle, 0, 0, out, errBuf)
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.GraphStats
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) graphNodes(_ context.Context, query *cstxproto.NodeQuery) (graphCursor, error) {
@@ -797,19 +709,11 @@ func (e *nativeEngine) repoCheckout(_ context.Context, revision string, force bo
 	if force {
 		nativeForce = 1
 	}
-	data, err := bufferResult("repo.checkout", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.Commit]("repo.checkout", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_repo_checkout(e.handle, stringSlice(revision), nativeForce, out, errBuf)
 		runtime.KeepAlive(revision)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.Commit
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoCommit(
@@ -826,7 +730,7 @@ func (e *nativeEngine) repoCommit(
 	if err != nil {
 		return nil, err
 	}
-	data, err := bufferResult("repo.commit", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.Commit]("repo.commit", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		var expected C.CstxSlice
 		if expectedHead != nil {
 			expected = stringSlice(*expectedHead)
@@ -838,14 +742,6 @@ func (e *nativeEngine) repoCommit(
 		runtime.KeepAlive(metadataBytes)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.Commit
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoPrepare(
@@ -869,7 +765,7 @@ func (e *nativeEngine) repoPrepare(
 		nativeTimestamp = C.int64_t(*timestamp)
 		hasTimestamp = 1
 	}
-	data, err := bufferResult("repo.prepare", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.PublicationPlan]("repo.prepare", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		var expected C.CstxSlice
 		if expectedHead != nil {
 			expected = stringSlice(*expectedHead)
@@ -881,14 +777,6 @@ func (e *nativeEngine) repoPrepare(
 		runtime.KeepAlive(metadataBytes)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.PublicationPlan
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoAccept(_ context.Context, commit string) error {
@@ -936,19 +824,11 @@ func (e *nativeEngine) repoMissing(_ context.Context, plan *cstxproto.Repository
 	if err != nil {
 		return nil, err
 	}
-	data, err := bufferResult("repo.missing", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.ObjectSelection]("repo.missing", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_repo_missing(e.handle, byteSlice(payload), out, errBuf)
 		runtime.KeepAlive(payload)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var value cstxproto.ObjectSelection
-	if err := proto.Unmarshal(data, &value); err != nil {
-		return nil, err
-	}
-	return &value, nil
 }
 
 func (e *nativeEngine) repoReleaseTransientObjects(_ context.Context) error {
@@ -964,25 +844,12 @@ func (e *nativeEngine) repoDiff(_ context.Context, baseRef, headRef string, limi
 		nativeLimit = C.size_t(*limit)
 		hasLimit = 1
 	}
-	detail := "entities"
-	if detailValue == cstxproto.DiffDetail_DIFF_DETAIL_COUNTS {
-		detail = "counts"
-	}
-	data, err := bufferResult("repo.diff", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
-		rc := C.cstx_repo_diff(e.handle, stringSlice(baseRef), stringSlice(headRef), nativeLimit, hasLimit, stringSlice(detail), out, errBuf)
+	return protoResult[cstxproto.GraphDiff]("repo.diff", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_repo_diff(e.handle, stringSlice(baseRef), stringSlice(headRef), nativeLimit, hasLimit, C.int32_t(detailValue), out, errBuf)
 		runtime.KeepAlive(baseRef)
 		runtime.KeepAlive(headRef)
-		runtime.KeepAlive(detail)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.GraphDiff
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoHead(_ context.Context, refName string) (*string, error) {
@@ -1001,19 +868,11 @@ func (e *nativeEngine) repoHead(_ context.Context, refName string) (*string, err
 }
 
 func (e *nativeEngine) repoLog(_ context.Context, revision string, limit int) (*cstxproto.CommitLog, error) {
-	data, err := bufferResult("repo.log", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.CommitLog]("repo.log", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_repo_log(e.handle, stringSlice(revision), C.size_t(limit), out, errBuf)
 		runtime.KeepAlive(revision)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.CommitLog
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoHistory(
@@ -1028,20 +887,12 @@ func (e *nativeEngine) repoHistory(
 		nativeLimit = C.size_t(*limit)
 		hasLimit = 1
 	}
-	data, err := bufferResult("repo.history", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.EntityHistory]("repo.history", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_repo_history(e.handle, stringSlice(entityID), stringSlice(revision), nativeLimit, hasLimit, out, errBuf)
 		runtime.KeepAlive(entityID)
 		runtime.KeepAlive(revision)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.EntityHistory
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoEntities(
@@ -1055,20 +906,12 @@ func (e *nativeEngine) repoEntities(
 	if err != nil {
 		return nil, err
 	}
-	data, err := bufferResult("repo.entities", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.Graph]("repo.entities", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_repo_entities(e.handle, stringSlice(revision), byteSlice(selection), out, errBuf)
 		runtime.KeepAlive(revision)
 		runtime.KeepAlive(selection)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.Graph
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoBranch(_ context.Context, name, startPoint string) (string, error) {
@@ -1087,7 +930,7 @@ func (e *nativeEngine) repoMerge(
 	expectedHead *string,
 	message *string,
 ) (*cstxproto.Commit, error) {
-	data, err := bufferResult("repo.merge", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.Commit]("repo.merge", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		var expected, commitMessage C.CstxSlice
 		if expectedHead != nil {
 			expected = stringSlice(*expectedHead)
@@ -1102,14 +945,6 @@ func (e *nativeEngine) repoMerge(
 		runtime.KeepAlive(message)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.Commit
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoStat(
@@ -1118,19 +953,11 @@ func (e *nativeEngine) repoStat(
 	excludeMask uint64,
 	includeMask uint64,
 ) (*cstxproto.GraphStats, error) {
-	data, err := bufferResult("repo.stat", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.GraphStats]("repo.stat", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_repo_stat(e.handle, stringSlice(revision), C.uint64_t(excludeMask), C.uint64_t(includeMask), out, errBuf)
 		runtime.KeepAlive(revision)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.GraphStats
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (e *nativeEngine) repoDelta(
@@ -1149,19 +976,11 @@ func (e *nativeEngine) repoDelta(
 		end = C.int64_t(*endTimestamp)
 		hasEnd = 1
 	}
-	data, err := bufferResult("repo.delta", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.GraphChangeSummary]("repo.delta", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_repo_delta(e.handle, stringSlice(revision), start, hasStart, end, hasEnd, out, errBuf)
 		runtime.KeepAlive(revision)
 		return rc
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.GraphChangeSummary
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 // --- unified graph cursor ------------------------------------------------
@@ -1177,17 +996,9 @@ func (c *nativeGraphCursor) page(_ context.Context, limit, page int) (*cstxproto
 	if c.cursor == nil {
 		return nil, &Error{Code: CodeInvalidArgument, Operation: "cursor.page", Message: "cursor is closed"}
 	}
-	data, err := bufferResult("cursor.page", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+	return protoResult[cstxproto.GraphResultPage]("cursor.page", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		return C.cstx_graph_cursor_page(c.cursor, C.size_t(limit), C.size_t(page), out, errBuf)
 	})
-	if err != nil {
-		return nil, err
-	}
-	var wire cstxproto.GraphResultPage
-	if err := proto.Unmarshal(data, &wire); err != nil {
-		return nil, err
-	}
-	return &wire, nil
 }
 
 func (c *nativeGraphCursor) close() {

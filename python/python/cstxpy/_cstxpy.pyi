@@ -57,7 +57,7 @@ class Algorithm:
     """Typed graph algorithm request built at the Python boundary."""
 
     @staticmethod
-    def bfs(seed_id: str, depth: int = 0, direction: str = "out",
+    def bfs(seed_id: str, depth: int = 0, direction: int = 1,
             max_visited_nodes: int | None = None, timeout_ms: int | None = None) -> Algorithm:
         """Build a breadth-first traversal request."""
         ...
@@ -108,7 +108,7 @@ class Algorithm:
         """Build a Leiden community-detection request."""
         ...
     @staticmethod
-    def shortest_paths(start_id: str, end_id: str, direction: str = "out",
+    def shortest_paths(start_id: str, end_id: str, direction: int = 1,
                        max_depth: int = 0, limit: int = 10,
                        max_visited_nodes: int | None = None,
                        timeout_ms: int | None = None) -> Algorithm:
@@ -174,24 +174,8 @@ class Extensions:
         """List metadata as an ``ExtensionCatalog`` protobuf."""
         ...
 
-    def info(self, name: str) -> bytes:
-        """Return metadata as an ``ExtensionInfo`` protobuf."""
-        ...
-
-    def contains(self, node_type: str) -> bool:
-        """Check schema existence."""
-        ...
-
-    def schema(self, node_type: str) -> bytes:
-        """Return one retained schema as a ``NodeType`` protobuf."""
-        ...
-
     def schemas(self) -> bytes:
         """Return retained schemas as a ``NodeTypeCatalog`` protobuf."""
-        ...
-
-    def parses_artifact(self, artifact: str) -> bool:
-        """Return whether an enabled native parser supports an artifact."""
         ...
 
     def anchor_concepts(self) -> bytes:
@@ -206,16 +190,8 @@ class CSTXGraph:
         """Return the GraphRAG extension bound to this graph."""
         ...
 
-    def add_nodes(self, data: bytes) -> int:
-        """Add a serialized semantic ``Graph`` protobuf."""
-        ...
-
-    def replace_nodes(self, data: bytes) -> int:
-        """Replace graph contents from a serialized semantic ``Graph`` protobuf."""
-        ...
-
-    def add_relationships(self, data: bytes) -> int:
-        """Add relationships from a serialized semantic ``Graph`` protobuf."""
+    def write(self, data: bytes, mode: int = 1) -> int:
+        """Add, merge, or replace nodes/relationships from a serialized ``Graph`` protobuf."""
         ...
 
     def node(self, node_id: str) -> bytes:
@@ -264,7 +240,7 @@ class CSTXGraph:
         """Execute one typed graph algorithm."""
         ...
 
-    def degree(self, node_id: str, direction: str = "both") -> int:
+    def degree(self, node_id: str, direction: int = 3) -> int:
         """Return one node's directional degree."""
         ...
 
@@ -296,17 +272,9 @@ class CSTXGraph:
         exclude_mask: int = 0,
         include_mask: int = 0,
         excluded_ids: list[str] = [],
-    ) -> CSTX:
-        """Return a filtered graph handle."""
-        ...
-
-    def filter_with_reasons(
-        self,
-        exclude_mask: int = 0,
-        include_mask: int = 0,
-        excluded_ids: list[str] = [],
+        detail: int = 1,
     ) -> tuple[CSTX, list[tuple[str, str]], bool]:
-        """Return a filtered graph, exclusions with reasons, and reuse status."""
+        """Return a filtered graph, optional exclusions with reasons, and reuse status."""
         ...
 
     def find_anchors(self, concept_name: str) -> bytes:
@@ -317,24 +285,12 @@ class CSTXGraph:
         """Return an elevated graph handle."""
         ...
 
-    def delete_nodes(self, node_ids: list[str]) -> int:
-        """Atomically remove nodes and their incident relationships."""
-        ...
-
-    def delete_relationships(self, relationship_ids: list[str]) -> int:
-        """Atomically remove relationships by stable CSTX ID."""
+    def delete(self, selection: bytes) -> int:
+        """Atomically remove nodes and/or relationships from a ``GraphSelection`` protobuf."""
         ...
 
     def patch_node_annotations(self, data: bytes) -> int:
         """Merge annotations from a serialized ``NodeAnnotationUpdate``."""
-        ...
-
-    def add_relationship(self, data: bytes) -> bytes:
-        """Create or merge one relationship from a serialized protobuf."""
-        ...
-
-    def union(self, other: CSTXGraph) -> CSTX:
-        """Return the native union with another graph."""
         ...
 
     def merge(self, other: CSTXGraph) -> int:
@@ -345,10 +301,6 @@ class CSTXGraph:
         self, other: CSTXGraph, node_type: str | None = None
     ) -> CSTX:
         """Return nodes present only in this graph."""
-        ...
-
-    def node_types(self) -> list[str]:
-        """Return distinct node types present in the graph."""
         ...
 
     def contains(self, node_id: str) -> bool:
@@ -459,12 +411,12 @@ class Repository:
         base: str,
         head: str,
         limit: int | None = None,
-        detail: str = "entities",
+        detail: int = 1,
     ) -> bytes:
         """Compare two revisions and return a serialized ``GraphDiff`` protobuf.
 
-        ``limit`` bounds the reported entity IDs; ``detail="counts"`` drops them
-        entirely. ``stats`` counts the whole range either way.
+        ``limit`` bounds the reported entity IDs; ``detail=DiffDetail.DIFF_DETAIL_COUNTS``
+        drops them entirely. ``stats`` counts the whole range either way.
         """
         ...
 
@@ -628,8 +580,11 @@ class CSTX:
         self,
         project_id: str = "default",
         cursor_page_size: int = 1024,
+        storage_path: str | None = None,
+        storage_durability: str = "full",
+        storage_cache_bytes: int | None = None,
     ) -> None:
-        """Open an in-memory runtime with bounded cursor materialization."""
+        """Open an in-memory or single-file `.cstx` runtime with bounded cursor materialization."""
         ...
 
     @property
@@ -655,6 +610,31 @@ class CSTX:
     @property
     def project_id(self) -> str:
         """Immutable project namespace supplied at construction."""
+        ...
+
+    @property
+    def storage_path(self) -> str | None:
+        """Backing `.cstx` file path, or `None` for in-memory runtimes."""
+        ...
+
+    def vacuum(self) -> bytes:
+        """Compact unreachable objects and return serialized VacuumStats protobuf."""
+        ...
+
+    def verify(self) -> bytes:
+        """Cryptographically verify the backing `.cstx` file and return VerifyStats protobuf."""
+        ...
+
+    def storage_stats(self) -> bytes:
+        """Return serialized StorageStats protobuf for the backing `.cstx` file."""
+        ...
+
+    def sync(self) -> None:
+        """Flush buffered file-store pages to disk."""
+        ...
+
+    def refresh(self) -> bool:
+        """Synchronize file-store metadata with commits written by other processes."""
         ...
 
     def close(self) -> None:

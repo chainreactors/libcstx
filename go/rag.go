@@ -99,9 +99,11 @@ func (s *RagIndexSession) Deletes(ctx context.Context) ([]string, error) {
 	return s.inner.deletes(ctx)
 }
 
-// Records streams every projected record through a bounded native iterator,
-// which never materializes the whole projection in memory. The caller must
-// close the iterator.
+const ragRecordPageSize = 256
+
+// Records streams every projected record in bounded pages fetched via Pending,
+// which never materializes the whole projection in memory. The caller should
+// close the iterator when done.
 func (s *RagIndexSession) Records(ctx context.Context) (*RagRecordIterator, error) {
 	if s.done {
 		return nil, s.closedError("graph.rag.index.records")
@@ -109,11 +111,7 @@ func (s *RagIndexSession) Records(ctx context.Context) (*RagRecordIterator, erro
 	if err := contextError(ctx); err != nil {
 		return nil, err
 	}
-	iterator, err := s.inner.records(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &RagRecordIterator{inner: iterator}, nil
+	return &RagRecordIterator{session: s}, nil
 }
 
 // Close releases the retained projection; repeated calls are safe.
@@ -128,10 +126,15 @@ func (s *RagIndexSession) Close() error {
 // Closed reports whether Close has been called.
 func (s *RagIndexSession) Closed() bool { return s.done }
 
-// RagRecordIterator walks the projected records of one index session.
+// RagRecordIterator walks the projected records of one index session in bounded
+// pages via Pending.
 type RagRecordIterator struct {
-	inner ragRecordIterator
-	done  bool
+	session *RagIndexSession
+	buffer  []*cstxproto.RagRecord
+	index   int
+	offset  int
+	eof     bool
+	done    bool
 }
 
 // Next returns the next record. The boolean is false at the end of the
@@ -143,14 +146,37 @@ func (i *RagRecordIterator) Next(ctx context.Context) (*cstxproto.RagRecord, boo
 	if err := contextError(ctx); err != nil {
 		return nil, false, err
 	}
-	return i.inner.next(ctx)
+	if i.index < len(i.buffer) {
+		record := i.buffer[i.index]
+		i.index++
+		return record, true, nil
+	}
+	if i.eof {
+		return nil, false, nil
+	}
+	page, err := i.session.Pending(ctx, i.offset, ragRecordPageSize)
+	if err != nil {
+		return nil, false, err
+	}
+	records := page.GetRecords()
+	if len(records) == 0 {
+		i.eof = true
+		return nil, false, nil
+	}
+	i.offset += len(records)
+	if len(records) < ragRecordPageSize {
+		i.eof = true
+	}
+	i.buffer = records
+	i.index = 1
+	return records[0], true, nil
 }
 
 // Close releases the iterator early; repeated calls are safe.
 func (i *RagRecordIterator) Close() error {
 	if !i.done {
 		i.done = true
-		i.inner.close()
+		i.buffer = nil
 	}
 	return nil
 }

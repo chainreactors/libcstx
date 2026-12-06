@@ -78,7 +78,7 @@ func domainValue(t *testing.T, node *cstxproto.Node) string {
 
 func addDomain(t *testing.T, rt *CSTX, value string) uint64 {
 	t.Helper()
-	affected, err := rt.Graph.AddNodes(testContext, []*cstxproto.Node{domainNode(value)})
+	affected, err := rt.Graph.Write(testContext, &cstxproto.Graph{Nodes: []*cstxproto.Node{domainNode(value)}}, cstxproto.WriteMode_WRITE_MODE_MERGE)
 	if err != nil {
 		t.Fatalf("add node %s: %v", value, err)
 	}
@@ -178,7 +178,7 @@ func TestGraphDeleteNodesCascadesAndCommits(t *testing.T) {
 		usesRelationship("domain:delete-a.example", "domain:delete-b.example"),
 		usesRelationship("domain:delete-b.example", "domain:keep.example"),
 	}
-	if _, err := rt.Graph.AddRelationships(testContext, relationships); err != nil {
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{Relationships: relationships}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add relationships: %v", err)
 	}
 	base, err := rt.Repo.Commit(testContext, "base", "main", nil, nil)
@@ -191,7 +191,7 @@ func TestGraphDeleteNodesCascadesAndCommits(t *testing.T) {
 	}
 	defer cursor.Close()
 
-	affected, err := rt.Graph.DeleteNodes(testContext, []string{"domain:delete-b.example"})
+	affected, err := rt.Graph.Delete(testContext, &cstxproto.GraphSelection{NodeIds: []string{"domain:delete-b.example"}})
 	if err != nil || affected != 3 {
 		t.Fatalf("delete node: affected=%d err=%v", affected, err)
 	}
@@ -221,13 +221,22 @@ func TestGraphDeleteNodesCascadesAndCommits(t *testing.T) {
 func TestGraphDeleteIsAtomicOnMissingID(t *testing.T) {
 	rt := openRuntime(t)
 	addDomain(t, rt, "present.example")
-	affected, err := rt.Graph.DeleteNodes(testContext, []string{"domain:present.example", "domain:missing.example"})
+	affected, err := rt.Graph.Delete(testContext, &cstxproto.GraphSelection{NodeIds: []string{"domain:present.example", "domain:missing.example"}})
 	if err == nil || affected != 0 {
 		t.Fatalf("expected atomic validation failure: affected=%d err=%v", affected, err)
 	}
 	if count, _ := rt.Graph.NodeCount(testContext); count != 1 {
 		t.Fatalf("failed delete changed graph: count=%d", count)
 	}
+}
+
+func findExtension(catalog *cstxproto.ExtensionCatalog, name string) *cstxproto.ExtensionInfo {
+	for _, ext := range catalog.GetExtensions() {
+		if ext.GetName() == name {
+			return ext
+		}
+	}
+	return nil
 }
 
 func TestExtensionsSchemaSurface(t *testing.T) {
@@ -240,13 +249,13 @@ func TestExtensionsSchemaSurface(t *testing.T) {
 	if err := rt.Extensions.Register(testContext, builder.Build()); err != nil {
 		t.Fatalf("register schema contract: %v", err)
 	}
-	contains, err := rt.Extensions.Contains(testContext, "domain")
-	if err != nil || !contains {
-		t.Fatalf("contains: %v %v", contains, err)
+	list, err := rt.Extensions.Schemas(testContext)
+	if err != nil || len(list.Schemas) == 0 {
+		t.Fatalf("schemas: len=%d err=%v", len(list.Schemas), err)
 	}
-	schema, err := rt.Extensions.Schema(testContext, "domain")
-	if err != nil {
-		t.Fatalf("get: %v", err)
+	schema := findNodeSchema(list, "domain")
+	if schema == nil {
+		t.Fatal("schemas catalog missing domain")
 	}
 	if schema.TypeUrl != "type.googleapis.com/easm.Domain" {
 		t.Fatalf("unexpected schema type: %v", schema.TypeUrl)
@@ -256,24 +265,20 @@ func TestExtensionsSchemaSurface(t *testing.T) {
 	if schema.Metadata == nil || schema.Metadata.Fields["value_field"].GetStringValue() != "host" {
 		t.Fatalf("unexpected schema metadata: %v", schema.Metadata)
 	}
-	list, err := rt.Extensions.Schemas(testContext)
-	if err != nil || len(list.Schemas) == 0 {
-		t.Fatalf("list: %v %v", list, err)
+	extList, err := rt.Extensions.List(testContext)
+	if err != nil {
+		t.Fatalf("extension list: %v", err)
 	}
-	easmInfo, err := rt.Extensions.Info(testContext, "easm")
-	if err != nil || !slices.Contains(easmInfo.Artifacts, "gogo") {
-		t.Fatalf("easm artifacts: %+v err=%v", easmInfo, err)
+	easmInfo := findExtension(extList, "easm")
+	if easmInfo == nil || !easmInfo.Enabled || !slices.Contains(easmInfo.Artifacts, "gogo") {
+		t.Fatalf("easm artifacts: %+v", easmInfo)
 	}
 	concepts, err := rt.Extensions.AnchorConcepts(testContext)
 	if err != nil || len(concepts.Concepts) == 0 || concepts.Concepts[0].Name == "" {
-		t.Fatalf("anchor concepts: %+v err=%v", concepts, err)
+		t.Fatalf("anchor concepts: len=%d err=%v", len(concepts.Concepts), err)
 	}
 	if err := rt.Extensions.Enable(testContext, "easm"); err != nil {
 		t.Fatalf("enable easm plugin: %v", err)
-	}
-	hasGogo, err := rt.Extensions.ParsesArtifact(testContext, "gogo")
-	if err != nil || !hasGogo {
-		t.Fatalf("has native gogo artifact: %v err=%v", hasGogo, err)
 	}
 }
 
@@ -294,9 +299,13 @@ func TestExtensions(t *testing.T) {
 	if err := rt.Extensions.Enable(ctx, "easm"); err != nil {
 		t.Fatalf("enable easm: %v", err)
 	}
-	info, err := rt.Extensions.Info(ctx, "easm")
-	if err != nil || !info.Enabled || info.Kind != "native" {
-		t.Fatalf("extension info: %+v err=%v", info, err)
+	items, err = rt.Extensions.List(ctx)
+	if err != nil {
+		t.Fatalf("extension list after enable: %v", err)
+	}
+	info := findExtension(items, "easm")
+	if info == nil || !info.Enabled || info.Kind != "native" {
+		t.Fatalf("extension info: %+v", info)
 	}
 
 	builder := newExtensionBuilder("sdk-external", "")
@@ -314,9 +323,13 @@ func TestExtensions(t *testing.T) {
 	if !ok || definition.Parsers["report"] == nil {
 		t.Fatalf("exported contract lost sdk-external parser: %+v", contract.Extensions)
 	}
-	external, err := rt.Extensions.Info(ctx, "sdk-external")
-	if err != nil || external.Kind != "external" || !external.Enabled || !slices.Contains(external.Artifacts, "report") {
-		t.Fatalf("external extension info: %+v err=%v", external, err)
+	items, err = rt.Extensions.List(ctx)
+	if err != nil {
+		t.Fatalf("extension list after register: %v", err)
+	}
+	external := findExtension(items, "sdk-external")
+	if external == nil || external.Kind != "external" || !external.Enabled || !slices.Contains(external.Artifacts, "report") {
+		t.Fatalf("external extension info: %+v", external)
 	}
 }
 
@@ -405,7 +418,7 @@ func TestGraphRelationshipsNeighborsAndQuery(t *testing.T) {
 
 	addDomain(t, rt, "example.com")
 	addDomain(t, rt, "www.example.com")
-	affected, err := rt.Graph.AddRelationships(testContext, []*cstxproto.Relationship{usesRelationship("domain:www.example.com", "domain:example.com")})
+	affected, err := rt.Graph.Write(testContext, &cstxproto.Graph{Relationships: []*cstxproto.Relationship{usesRelationship("domain:www.example.com", "domain:example.com")}}, cstxproto.WriteMode_WRITE_MODE_MERGE)
 	if err != nil {
 		t.Fatalf("add edge: %v", err)
 	}
@@ -466,10 +479,12 @@ func TestGraphAlgorithmsAndCommunityCursor(t *testing.T) {
 	for _, value := range []string{"a.example", "b.example", "c.example", "d.example"} {
 		addDomain(t, rt, value)
 	}
-	_, err := rt.Graph.AddRelationships(testContext, []*cstxproto.Relationship{
-		usesRelationship("domain:a.example", "domain:b.example"),
-		usesRelationship("domain:b.example", "domain:c.example"),
-	})
+	_, err := rt.Graph.Write(testContext, &cstxproto.Graph{
+		Relationships: []*cstxproto.Relationship{
+			usesRelationship("domain:a.example", "domain:b.example"),
+			usesRelationship("domain:b.example", "domain:c.example"),
+		},
+	}, cstxproto.WriteMode_WRITE_MODE_MERGE)
 	if err != nil {
 		t.Fatalf("add algorithm fixture edges: %v", err)
 	}
@@ -573,7 +588,7 @@ func TestGraphQueryOptionsCrossFFIBoundary(t *testing.T) {
 	external := domainNode("external.example.com")
 	internal := domainNode("internal.example.com")
 	internal.FlagsMask = 1 << 6 // easm declares `internal` at bit 6
-	if affected, err := rt.Graph.AddNodes(testContext, []*cstxproto.Node{external, internal}); err != nil || affected != 2 {
+	if affected, err := rt.Graph.Write(testContext, &cstxproto.Graph{Nodes: []*cstxproto.Node{external, internal}}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil || affected != 2 {
 		t.Fatalf("add query option nodes: affected=%d err=%v", affected, err)
 	}
 
@@ -743,7 +758,7 @@ func TestConformanceFixtureMatchesGoContract(t *testing.T) {
 			Id: &id, Sources: item.Sources, Value: entity,
 		})
 	}
-	if _, err := rt.Graph.AddNodes(testContext, nodes); err != nil {
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{Nodes: nodes}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add nodes: %v", err)
 	}
 
@@ -766,7 +781,7 @@ func TestConformanceFixtureMatchesGoContract(t *testing.T) {
 			Value: &cstxproto.RelationshipValue{RelationshipType: item.Type},
 		})
 	}
-	if _, err := rt.Graph.AddRelationships(testContext, edges); err != nil {
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{Relationships: edges}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add relationships: %v", err)
 	}
 
@@ -792,16 +807,4 @@ func TestConformanceFixtureMatchesGoContract(t *testing.T) {
 	if !reflect.DeepEqual(ids, fixture.Expected.NodeIDs) {
 		t.Fatalf("query ids = %v; want %v", ids, fixture.Expected.NodeIDs)
 	}
-}
-
-func stringSliceMismatch(left, right []string) bool {
-	if len(left) != len(right) {
-		return true
-	}
-	for i := range left {
-		if left[i] != right[i] {
-			return true
-		}
-	}
-	return false
 }

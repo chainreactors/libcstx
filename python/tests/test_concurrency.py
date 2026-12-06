@@ -50,7 +50,7 @@ def _runtime() -> CSTX:
     definition.name = "test"
     definition.schema = _SCHEMA
     runtime.extensions.register((contract).SerializeToString())
-    runtime.graph.add_nodes(_graph([_node(str(index)) for index in range(100)]))
+    runtime.graph.write(_graph([_node(str(index)) for index in range(100)]))
     return runtime
 
 
@@ -67,7 +67,7 @@ def test_reads_run_concurrently_with_writes_without_corruption() -> None:
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = [pool.submit(read, index) for index in range(100)]
         for index in range(20):
-            runtime.graph.add_nodes(_graph([_node(f"write-{index}")]))
+            runtime.graph.write(_graph([_node(f"write-{index}")]))
         results = [future.result() for future in futures]
 
     assert all(nodes >= 100 and edges == 0 and present for nodes, edges, present in results)
@@ -79,7 +79,7 @@ def test_writes_are_atomic_when_called_from_multiple_threads() -> None:
 
     def write(worker: int) -> None:
         for index in range(25):
-            runtime.graph.add_nodes(_graph([_node(f"{worker}-{index}")]))
+            runtime.graph.write(_graph([_node(f"{worker}-{index}")]))
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(write, range(4)))

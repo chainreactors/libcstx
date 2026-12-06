@@ -41,8 +41,6 @@ typedef struct CstxHandle CstxHandle;
 
 typedef struct CstxRagIndexSession CstxRagIndexSession;
 
-typedef struct CstxRagRecordIterator CstxRagRecordIterator;
-
 typedef struct CstxRagRetrieval CstxRagRetrieval;
 
 typedef struct CstxBuffer {
@@ -77,6 +75,38 @@ CstxStatusCode cstx_last_change(struct CstxHandle *handle,
                                 struct CstxBuffer *error);
 
 /**
+ * Compact unreachable objects from a file-backed `.cstx` store.
+ */
+CstxStatusCode cstx_vacuum(struct CstxHandle *handle,
+                           struct CstxBuffer *output,
+                           struct CstxBuffer *error);
+
+/**
+ * Cryptographically verify superblocks, manifests, and live objects in a
+ * file-backed `.cstx` store.
+ */
+CstxStatusCode cstx_verify(struct CstxHandle *handle,
+                           struct CstxBuffer *output,
+                           struct CstxBuffer *error);
+
+/**
+ * Return physical storage and LRU cache metrics for a file-backed `.cstx` store.
+ */
+CstxStatusCode cstx_storage_stats(struct CstxHandle *handle,
+                                  struct CstxBuffer *output,
+                                  struct CstxBuffer *error);
+
+/**
+ * Flush buffered file-store pages to disk. No-op for in-memory runtimes.
+ */
+CstxStatusCode cstx_sync(struct CstxHandle *handle, struct CstxBuffer *error);
+
+/**
+ * Refresh file-store metadata with commits written by other processes.
+ */
+CstxStatusCode cstx_refresh(struct CstxHandle *handle, uint8_t *output, struct CstxBuffer *error);
+
+/**
  * Register an extension contract encoded as protobuf.
  */
 CstxStatusCode cstx_extension_register(struct CstxHandle *handle,
@@ -98,44 +128,15 @@ CstxStatusCode cstx_extension_list(struct CstxHandle *handle,
                                    struct CstxBuffer *error);
 
 /**
- * Return extension metadata as protobuf.
- */
-CstxStatusCode cstx_extension_info(struct CstxHandle *handle,
-                                   struct CstxSlice name,
-                                   struct CstxBuffer *output,
-                                   struct CstxBuffer *error);
-
-/**
  * Export the extension contract as protobuf for low-level synchronization.
  */
 CstxStatusCode cstx_extension_export_contract(struct CstxHandle *handle,
                                               struct CstxBuffer *output,
                                               struct CstxBuffer *error);
 
-/**
- * Test whether an extension has registered a schema for a node type.
- */
-CstxStatusCode cstx_extension_contains(struct CstxHandle *handle,
-                                       struct CstxSlice node_type,
-                                       uint8_t *output,
-                                       struct CstxBuffer *error);
-
-CstxStatusCode cstx_extension_schema(struct CstxHandle *handle,
-                                     struct CstxSlice node_type,
-                                     struct CstxBuffer *output,
-                                     struct CstxBuffer *error);
-
 CstxStatusCode cstx_extension_schemas(struct CstxHandle *handle,
                                       struct CstxBuffer *output,
                                       struct CstxBuffer *error);
-
-/**
- * Test whether an enabled native extension provides an artifact parser.
- */
-CstxStatusCode cstx_extension_parses_artifact(struct CstxHandle *handle,
-                                              struct CstxSlice artifact,
-                                              uint8_t *output,
-                                              struct CstxBuffer *error);
 
 CstxStatusCode cstx_extension_anchor_concepts(struct CstxHandle *handle,
                                               struct CstxBuffer *output,
@@ -158,37 +159,21 @@ CstxStatusCode cstx_graph_parse(struct CstxHandle *handle,
 
 /**
  * Add or merge a protobuf graph aggregate at the Rust-owned semantic boundary.
+ * Add, merge, or replace nodes and/or relationships from a protobuf graph aggregate.
  */
-CstxStatusCode cstx_graph_add_nodes(struct CstxHandle *handle,
-                                    struct CstxSlice data,
-                                    uint64_t *affected,
-                                    struct CstxBuffer *error);
+CstxStatusCode cstx_graph_write(struct CstxHandle *handle,
+                                struct CstxSlice data,
+                                int32_t mode,
+                                uint64_t *affected,
+                                struct CstxBuffer *error);
 
 /**
- * Replace the current graph content from a protobuf aggregate.
+ * Atomically remove nodes (and incident relationships) and/or relationships from a `GraphSelection`.
  */
-CstxStatusCode cstx_graph_replace_nodes(struct CstxHandle *handle,
-                                        struct CstxSlice data,
-                                        uint64_t *affected,
-                                        struct CstxBuffer *error);
-
-/**
- * Add or merge relationships from a protobuf graph aggregate.
- */
-CstxStatusCode cstx_graph_add_relationships(struct CstxHandle *handle,
-                                            struct CstxSlice data,
-                                            uint64_t *affected,
-                                            struct CstxBuffer *error);
-
-CstxStatusCode cstx_graph_delete_nodes(struct CstxHandle *handle,
-                                       struct CstxSlice node_ids,
-                                       uint64_t *output,
-                                       struct CstxBuffer *error);
-
-CstxStatusCode cstx_graph_delete_relationships(struct CstxHandle *handle,
-                                               struct CstxSlice relationship_ids,
-                                               uint64_t *output,
-                                               struct CstxBuffer *error);
+CstxStatusCode cstx_graph_delete(struct CstxHandle *handle,
+                                 struct CstxSlice selection,
+                                 uint64_t *output,
+                                 struct CstxBuffer *error);
 
 /**
  * Return one node as a protobuf envelope.
@@ -264,19 +249,9 @@ CstxStatusCode cstx_graph_patch_node_annotations(struct CstxHandle *handle,
                                                  uint64_t *affected,
                                                  struct CstxBuffer *error);
 
-CstxStatusCode cstx_graph_add_relationship(struct CstxHandle *handle,
-                                           struct CstxSlice request_bytes,
-                                           struct CstxBuffer *output,
-                                           struct CstxBuffer *error);
-
 CstxStatusCode cstx_is_path_expression(struct CstxSlice expression,
                                        uint8_t *output,
                                        struct CstxBuffer *error);
-
-CstxStatusCode cstx_graph_union(struct CstxHandle *left,
-                                struct CstxHandle *right,
-                                struct CstxHandle **output,
-                                struct CstxBuffer *error);
 
 CstxStatusCode cstx_graph_merge(struct CstxHandle *target,
                                 struct CstxHandle *source,
@@ -287,10 +262,6 @@ CstxStatusCode cstx_graph_difference(struct CstxHandle *left,
                                      struct CstxHandle *right,
                                      struct CstxSlice node_type,
                                      struct CstxHandle **output,
-                                     struct CstxBuffer *error);
-
-CstxStatusCode cstx_graph_node_types(struct CstxHandle *handle,
-                                     struct CstxBuffer *output,
                                      struct CstxBuffer *error);
 
 CstxStatusCode cstx_graph_link(struct CstxHandle *handle,
@@ -314,7 +285,7 @@ CstxStatusCode cstx_graph_analyze(struct CstxHandle *handle,
 
 CstxStatusCode cstx_graph_degree(struct CstxHandle *handle,
                                  struct CstxSlice node_id,
-                                 struct CstxSlice direction,
+                                 int32_t direction,
                                  uint64_t *output,
                                  struct CstxBuffer *error);
 
@@ -336,14 +307,10 @@ CstxStatusCode cstx_graph_induced_subgraph(struct CstxHandle *handle,
 
 CstxStatusCode cstx_graph_filter(struct CstxHandle *handle,
                                  struct CstxSlice request_bytes,
+                                 int32_t detail,
                                  struct CstxHandle **output,
+                                 struct CstxBuffer *report,
                                  struct CstxBuffer *error);
-
-CstxStatusCode cstx_graph_filter_with_reasons(struct CstxHandle *handle,
-                                              struct CstxSlice request_bytes,
-                                              struct CstxHandle **output,
-                                              struct CstxBuffer *details,
-                                              struct CstxBuffer *error);
 
 CstxStatusCode cstx_graph_find_anchors(struct CstxHandle *handle,
                                        struct CstxSlice concept_name,
@@ -432,7 +399,7 @@ CstxStatusCode cstx_repo_diff(struct CstxHandle *handle,
                               struct CstxSlice head_ref,
                               size_t limit,
                               uint8_t has_limit,
-                              struct CstxSlice detail,
+                              int32_t detail,
                               struct CstxBuffer *output,
                               struct CstxBuffer *error);
 
@@ -522,19 +489,6 @@ CstxStatusCode cstx_rag_index_session_pending(struct CstxRagIndexSession *sessio
 CstxStatusCode cstx_rag_index_session_deletes(struct CstxRagIndexSession *session,
                                               struct CstxBuffer *output,
                                               struct CstxBuffer *error);
-
-CstxStatusCode cstx_rag_index_session_records(struct CstxRagIndexSession *session,
-                                              struct CstxRagRecordIterator **output,
-                                              struct CstxBuffer *error);
-
-CstxStatusCode cstx_rag_record_iterator_next(struct CstxRagRecordIterator *iterator,
-                                             struct CstxBuffer *output,
-                                             uint8_t *has_value,
-                                             struct CstxBuffer *error);
-
-void cstx_rag_record_iterator_close(struct CstxRagRecordIterator *iterator);
-
-void cstx_rag_record_iterator_free(struct CstxRagRecordIterator *iterator);
 
 void cstx_rag_index_session_close(struct CstxRagIndexSession *session);
 

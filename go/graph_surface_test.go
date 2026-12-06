@@ -2,7 +2,6 @@ package cstx
 
 import (
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/chainreactors/libcstx/go/proto/cstxproto"
@@ -30,25 +29,25 @@ func TestFindNodeResolvesIdentifier(t *testing.T) {
 	}
 }
 
-func TestNodeTypesReportsPresentTypesOnly(t *testing.T) {
+func TestStatsReportsPresentNodeTypesOnly(t *testing.T) {
 	rt := openRuntime(t)
 
-	empty, err := rt.Graph.NodeTypes(testContext)
+	empty, err := rt.Graph.Stats(testContext)
 	if err != nil {
-		t.Fatalf("node types: %v", err)
+		t.Fatalf("stats: %v", err)
 	}
 	// easm is enabled, so the schema declares many types. None is present yet.
-	if len(empty) != 0 {
-		t.Fatalf("empty graph reported node types %v", empty)
+	if len(empty.GetNodesByType()) != 0 {
+		t.Fatalf("empty graph reported node types %v", empty.GetNodesByType())
 	}
 
 	addDomain(t, rt, "typed.example")
-	types, err := rt.Graph.NodeTypes(testContext)
+	stats, err := rt.Graph.Stats(testContext)
 	if err != nil {
-		t.Fatalf("node types: %v", err)
+		t.Fatalf("stats: %v", err)
 	}
-	if !slices.Contains(types, "domain") {
-		t.Fatalf("node types = %v; want it to contain domain", types)
+	if stats.GetNodesByType()["domain"] != 1 {
+		t.Fatalf("nodes_by_type = %v; want domain=1", stats.GetNodesByType())
 	}
 }
 
@@ -56,28 +55,30 @@ func TestDegreeCountsByDirection(t *testing.T) {
 	rt := openRuntime(t)
 	addDomain(t, rt, "source.example")
 	addDomain(t, rt, "target.example")
-	if _, err := rt.Graph.AddRelationships(testContext, []*cstxproto.Relationship{
-		usesRelationship("domain:source.example", "domain:target.example"),
-	}); err != nil {
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{
+		Relationships: []*cstxproto.Relationship{
+			usesRelationship("domain:source.example", "domain:target.example"),
+		},
+	}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
 		t.Fatalf("add relationship: %v", err)
 	}
 
 	for _, testCase := range []struct {
-		direction string
+		direction cstxproto.Direction
 		want      uint64
 	}{
-		{"out", 1},
-		{"in", 0},
-		{"both", 1},
-		// An empty direction is the documented "both".
-		{"", 1},
+		{cstxproto.Direction_DIRECTION_OUT, 1},
+		{cstxproto.Direction_DIRECTION_IN, 0},
+		{cstxproto.Direction_DIRECTION_BOTH, 1},
+		// Unspecified direction defaults to BOTH.
+		{cstxproto.Direction_DIRECTION_UNSPECIFIED, 1},
 	} {
 		got, err := rt.Graph.Degree(testContext, "domain:source.example", testCase.direction)
 		if err != nil {
-			t.Fatalf("degree %q: %v", testCase.direction, err)
+			t.Fatalf("degree %v: %v", testCase.direction, err)
 		}
 		if got != testCase.want {
-			t.Fatalf("degree %q = %d; want %d", testCase.direction, got, testCase.want)
+			t.Fatalf("degree %v = %d; want %d", testCase.direction, got, testCase.want)
 		}
 	}
 }
@@ -151,7 +152,7 @@ func TestPatchNodeAnnotationsMergesIntoSelection(t *testing.T) {
 	}
 }
 
-func TestUnionAndDifferenceLeaveInputsAlone(t *testing.T) {
+func TestSubgraphMergeAndDifferenceLeaveInputsAlone(t *testing.T) {
 	left := openRuntime(t)
 	addDomain(t, left, "shared.example")
 	addDomain(t, left, "left-only.example")
@@ -159,11 +160,14 @@ func TestUnionAndDifferenceLeaveInputsAlone(t *testing.T) {
 	right := openRuntime(t)
 	addDomain(t, right, "shared.example")
 
-	union, err := left.Graph.Union(testContext, right.Graph)
+	union, err := left.Graph.Subgraph(testContext, nil, 0)
 	if err != nil {
-		t.Fatalf("union: %v", err)
+		t.Fatalf("clone left: %v", err)
 	}
 	t.Cleanup(func() { _ = union.Close() })
+	if _, err := union.Graph.Merge(testContext, right.Graph); err != nil {
+		t.Fatalf("merge right into union: %v", err)
+	}
 	count, err := union.Graph.NodeCount(testContext)
 	if err != nil {
 		t.Fatalf("union node count: %v", err)
@@ -265,11 +269,14 @@ func TestFilterWithReasonsExplainsExclusions(t *testing.T) {
 	}
 
 	filter := &cstxproto.NodeFilter{FlagsNoneMask: 0b1}
-	filtered, err := rt.Graph.Filter(testContext, filter)
+	filtered, graphOnlyReport, err := rt.Graph.Filter(testContext, filter, cstxproto.FilterDetail_FILTER_DETAIL_GRAPH_ONLY)
 	if err != nil {
 		t.Fatalf("filter: %v", err)
 	}
 	t.Cleanup(func() { _ = filtered.Close() })
+	if len(graphOnlyReport.GetExcludedNodes()) != 0 {
+		t.Fatalf("graph-only filter should not materialize exclusion reasons: %+v", graphOnlyReport)
+	}
 	count, err := filtered.Graph.NodeCount(testContext)
 	if err != nil {
 		t.Fatalf("filtered node count: %v", err)
@@ -279,7 +286,7 @@ func TestFilterWithReasonsExplainsExclusions(t *testing.T) {
 	}
 
 	// The reasons variant returns the same projection plus why each node went.
-	explained, report, err := rt.Graph.FilterWithReasons(testContext, filter)
+	explained, report, err := rt.Graph.Filter(testContext, filter, cstxproto.FilterDetail_FILTER_DETAIL_WITH_REASONS)
 	if err != nil {
 		t.Fatalf("filter with reasons: %v", err)
 	}
@@ -346,7 +353,6 @@ func TestFindAnchorsAndElevateShareConceptNames(t *testing.T) {
 func TestBinaryGraphOperationsRejectNilPeer(t *testing.T) {
 	rt := openRuntime(t)
 	for name, call := range map[string]func() error{
-		"union":      func() error { _, err := rt.Graph.Union(testContext, nil); return err },
 		"difference": func() error { _, err := rt.Graph.Difference(testContext, nil, ""); return err },
 		"merge":      func() error { _, err := rt.Graph.Merge(testContext, nil); return err },
 	} {

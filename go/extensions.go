@@ -72,9 +72,9 @@ func (e *Extensions) Register(ctx context.Context, contract *cstxproto.Extension
 // ExportContract returns the canonical registered extension contract.
 // Consumers should derive any metadata view from this generated protobuf
 // instead of maintaining a second schema registry.
-func (e *Extensions) ExportContract(ctx context.Context) (cstxproto.ExtensionContract, error) {
+func (e *Extensions) ExportContract(ctx context.Context) (*cstxproto.ExtensionContract, error) {
 	if err := contextError(ctx); err != nil {
-		return cstxproto.ExtensionContract{}, err
+		return nil, err
 	}
 	return e.eng.extensionExportContract(ctx)
 }
@@ -95,54 +95,18 @@ func (e *Extensions) List(ctx context.Context) (*cstxproto.ExtensionCatalog, err
 	return e.eng.extensionList(ctx)
 }
 
-// Info returns one linked or registered extension's metadata.
-func (e *Extensions) Info(ctx context.Context, name string) (*cstxproto.ExtensionInfo, error) {
+// Schemas returns retained schemas in deterministic order.
+func (e *Extensions) Schemas(ctx context.Context) (*cstxproto.NodeTypeCatalog, error) {
 	if err := contextError(ctx); err != nil {
 		return nil, err
-	}
-	return e.eng.extensionInfo(ctx, name)
-}
-
-// Contains reports whether a schema exists.
-func (e *Extensions) Contains(ctx context.Context, nodeType string) (bool, error) {
-	if err := contextError(ctx); err != nil {
-		return false, err
-	}
-	return e.eng.extensionContains(ctx, nodeType)
-}
-
-// Schema returns one retained schema.
-func (e *Extensions) Schema(ctx context.Context, nodeType string) (cstxproto.NodeType, error) {
-	if err := contextError(ctx); err != nil {
-		return cstxproto.NodeType{}, err
-	}
-	return e.eng.extensionSchema(ctx, nodeType)
-}
-
-// Schemas returns retained schemas in deterministic order.
-func (e *Extensions) Schemas(ctx context.Context) (cstxproto.NodeTypeCatalog, error) {
-	if err := contextError(ctx); err != nil {
-		return cstxproto.NodeTypeCatalog{}, err
 	}
 	return e.eng.extensionSchemas(ctx)
 }
 
-// ParsesArtifact reports whether any enabled extension parses this artifact.
-//
-// Capability, not implementation: the answer says the engine can take this
-// payload, never which parser will. Callers routing work want this; nothing
-// should branch on "is it native".
-func (e *Extensions) ParsesArtifact(ctx context.Context, artifact string) (bool, error) {
-	if err := contextError(ctx); err != nil {
-		return false, err
-	}
-	return e.eng.extensionParsesArtifact(ctx, artifact)
-}
-
 // AnchorConcepts lists native concepts and their member node types.
-func (e *Extensions) AnchorConcepts(ctx context.Context) (cstxproto.AnchorConceptCatalog, error) {
+func (e *Extensions) AnchorConcepts(ctx context.Context) (*cstxproto.AnchorConceptCatalog, error) {
 	if err := contextError(ctx); err != nil {
-		return cstxproto.AnchorConceptCatalog{}, err
+		return nil, err
 	}
 	return e.eng.extensionAnchorConcepts(ctx)
 }
