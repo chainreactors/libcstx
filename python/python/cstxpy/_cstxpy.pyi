@@ -12,6 +12,11 @@ def decode_object(envelope: bytes) -> tuple[bytes, str]:
     ...
 
 
+def search_partitions(runtimes: list[CSTX], query: bytes) -> bytes:
+    """Execute globally comparable BM25 retrieval across multiple partitions."""
+    ...
+
+
 def is_path_expression(expression: str) -> bool:
     """Classify CSTX path syntax with the native parser."""
     ...
@@ -23,15 +28,6 @@ def _normalize_semantic_text(text: str) -> str:
     Private because the name callers use is ``cstx.models.semantic``'s
     re-export; the computation lives in Rust so one text normalizes the same
     way here and inside the RAG index.
-    """
-    ...
-
-
-def _readable_framework_terms(values: list[str | None] | None = None) -> list[str]:
-    """Split framework labels into the terms a reader would search for.
-
-    Accepts ``None`` for the list and for any element, because the field it
-    reads is an optional repeated column.
     """
     ...
 
@@ -128,6 +124,22 @@ class GraphCursor(Iterator[bytes]):
         """Return the next Node or Relationship protobuf row."""
         ...
 
+    def next_chunk(self, max_rows: int = 1024) -> bytes | None:
+        """Return up to ``max_rows`` following rows as one serialized ``Graph``.
+
+        Node cursors fill ``nodes`` and relationship cursors fill
+        ``relationships``; ``None`` marks the end of the cursor.
+        """
+        ...
+
+    def validate(self) -> None:
+        """Raise unless the cursor can still be read.
+
+        A cursor ends when its runtime closes or the graph changes after the
+        cursor was created.
+        """
+        ...
+
     def page(self, limit: int = 1024, page: int = 1) -> bytes:
         """Materialize one page as a typed ``GraphResultPage`` protobuf."""
         ...
@@ -194,6 +206,10 @@ class CSTXGraph:
         """Add, merge, or replace nodes/relationships from a serialized ``Graph`` protobuf."""
         ...
 
+    def write_partial(self, data: bytes, mode: int = 1) -> bytes:
+        """Write nodes/relationships leniently, skipping dangling edges and returning ``GraphWriteReport``."""
+        ...
+
     def node(self, node_id: str) -> bytes:
         """Return one semantic ``Node`` protobuf."""
         ...
@@ -224,6 +240,15 @@ class CSTXGraph:
 
     def _parse(self, data: bytes) -> tuple[bytes, int]:
         """Parse ``ParserPayload`` into serialized ``Graph`` bytes and a record count."""
+        ...
+
+    def _ingest_native(
+        self,
+        artifact: str,
+        data: bytes,
+        annotations: bytes | None = None,
+    ) -> bytes:
+        """Fused native parse, merge, optional annotation patch, and link."""
         ...
 
     def link(self, selection: bytes, data_source: str) -> bytes:
@@ -491,6 +516,10 @@ class Rag:
         """Suspend retrieval from a serialized ``RagQuery`` protobuf."""
         ...
 
+    def lexical_stats(self, data: bytes) -> bytes:
+        """Return serialized ``CorpusStats`` protobuf for cross-partition BM25."""
+        ...
+
 
 class RagIndexSession:
     """Retained deterministic projection with bounded record streaming."""
@@ -583,6 +612,7 @@ class CSTX:
         storage_path: str | None = None,
         storage_durability: str = "full",
         storage_cache_bytes: int | None = None,
+        memory_budget_bytes: int | None = None,
     ) -> None:
         """Open an in-memory or single-file `.cstx` runtime with bounded cursor materialization."""
         ...
@@ -635,6 +665,14 @@ class CSTX:
 
     def refresh(self) -> bool:
         """Synchronize file-store metadata with commits written by other processes."""
+        ...
+
+    def memory_stats(self) -> bytes:
+        """Return serialized MemoryStats protobuf across graph, store, communities, and lexical."""
+        ...
+
+    def release_caches(self) -> None:
+        """Release decoded page caches, codec pools, and lazy substring indexes."""
         ...
 
     def close(self) -> None:

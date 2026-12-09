@@ -2,6 +2,7 @@ package cstx
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/chainreactors/libcstx/go/proto/cstxproto"
 )
@@ -13,7 +14,8 @@ type ExtensionBuilder struct {
 	name     string
 }
 
-func newExtensionBuilder(name, version string) *ExtensionBuilder {
+// NewExtensionBuilder creates a builder for one extension's protobuf contract.
+func NewExtensionBuilder(name, version string) *ExtensionBuilder {
 	contract := &cstxproto.ExtensionContract{
 		ContractVersion: 1,
 		Extensions:      map[string]*cstxproto.ExtensionDefinition{},
@@ -56,7 +58,18 @@ func (b *ExtensionBuilder) Rule(rule *cstxproto.JoinRule) *ExtensionBuilder {
 func (b *ExtensionBuilder) Build() *cstxproto.ExtensionContract { return b.contract }
 
 // Extensions is the unified extension lifecycle and schema namespace.
-type Extensions struct{ eng engine }
+type Extensions struct {
+	eng        engine
+	generation atomic.Uint64
+}
+
+// Generation returns a monotonically increasing counter bumped whenever an
+// extension is registered or enabled on this runtime. Callers that cache
+// exported extension metadata per runtime can compare this counter in O(1)
+// without crossing the FFI boundary.
+func (e *Extensions) Generation() uint64 {
+	return e.generation.Load()
+}
 
 // Register atomically registers one canonical protobuf extension contract.
 func (e *Extensions) Register(ctx context.Context, contract *cstxproto.ExtensionContract) error {
@@ -66,7 +79,11 @@ func (e *Extensions) Register(ctx context.Context, contract *cstxproto.Extension
 	if contract == nil {
 		return &Error{Code: CodeInvalidArgument, Operation: "extensions.register", Message: "contract must not be nil"}
 	}
-	return e.eng.extensionRegister(ctx, contract)
+	if err := e.eng.extensionRegister(ctx, contract); err != nil {
+		return err
+	}
+	e.generation.Add(1)
+	return nil
 }
 
 // ExportContract returns the canonical registered extension contract.
@@ -84,7 +101,11 @@ func (e *Extensions) Enable(ctx context.Context, name string) error {
 	if err := contextError(ctx); err != nil {
 		return err
 	}
-	return e.eng.extensionEnable(ctx, name)
+	if err := e.eng.extensionEnable(ctx, name); err != nil {
+		return err
+	}
+	e.generation.Add(1)
+	return nil
 }
 
 // List returns linked and registered extension metadata.

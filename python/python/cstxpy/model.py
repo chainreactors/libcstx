@@ -37,7 +37,10 @@ _FLOAT_TYPES = frozenset({"double", "float"})
 
 # One shared config for every derived base: extensions may send fields the
 # schema does not declare, and scanner output routinely types numbers as text.
-_MODEL_CONFIG = ConfigDict(extra="allow", coerce_numbers_to_str=True)
+# Validators are built on first use rather than at class creation: there is a
+# base per node type, a process usually touches a few of them, and building
+# all of them was a quarter of the cost of importing `cstx`.
+_MODEL_CONFIG = ConfigDict(extra="allow", coerce_numbers_to_str=True, defer_build=True)
 
 # Keyed by node type, but the schema it was built from is kept alongside: an
 # extension re-registering a changed schema must not keep handing out a base

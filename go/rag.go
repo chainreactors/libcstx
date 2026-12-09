@@ -47,6 +47,18 @@ func (r *Rag) Retrieve(ctx context.Context, query *cstxproto.RagQuery) (*RagRetr
 	return &RagRetrieval{inner: retrieval}, nil
 }
 
+// LexicalStats returns local lexical corpus statistics for query so callers
+// can compute globally comparable BM25 rankings across multiple partitions.
+func (r *Rag) LexicalStats(ctx context.Context, query *cstxproto.RagQuery) (*cstxproto.CorpusStats, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, err
+	}
+	if query == nil {
+		return nil, &Error{Code: CodeInvalidArgument, Operation: "graph.rag.lexical_stats", Message: "query must not be nil"}
+	}
+	return r.eng.ragLexicalStats(ctx, query)
+}
+
 // RagIndexSession is a retained deterministic projection. It holds native
 // state until closed, so callers should Close it when done; repeated calls are
 // safe.

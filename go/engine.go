@@ -19,6 +19,8 @@ type engine interface {
 	storageStats(context.Context) (*cstxproto.StorageStats, error)
 	sync(context.Context) error
 	refresh(context.Context) (bool, error)
+	memoryStats(context.Context) (*cstxproto.MemoryStats, error)
+	releaseCaches(context.Context) error
 
 	extensionRegister(context.Context, *cstxproto.ExtensionContract) error
 	extensionExportContract(context.Context) (*cstxproto.ExtensionContract, error)
@@ -28,7 +30,9 @@ type engine interface {
 	extensionAnchorConcepts(context.Context) (*cstxproto.AnchorConceptCatalog, error)
 
 	graphParse(context.Context, *cstxproto.ParserPayload) (*cstxproto.Graph, uint64, error)
+	graphIngestNative(context.Context, string, []byte, *structpb.Struct) (*cstxproto.GraphIngestResult, error)
 	graphWrite(context.Context, *cstxproto.Graph, cstxproto.WriteMode) (uint64, error)
+	graphWritePartial(context.Context, *cstxproto.Graph, cstxproto.WriteMode) (*cstxproto.GraphWriteReport, error)
 	graphDelete(context.Context, *cstxproto.GraphSelection) (uint64, error)
 	graphNode(context.Context, string) (*cstxproto.Node, error)
 	graphFindNode(context.Context, string) (*cstxproto.Node, error)
@@ -60,6 +64,7 @@ type engine interface {
 
 	ragIndex(context.Context, *cstxproto.RagIndexPlan) (ragIndexSession, error)
 	ragRetrieve(context.Context, *cstxproto.RagQuery) (ragRetrieval, error)
+	ragLexicalStats(context.Context, *cstxproto.RagQuery) (*cstxproto.CorpusStats, error)
 
 	repoResolve(context.Context, string) (string, error)
 	repoHead(context.Context, string) (*string, error)

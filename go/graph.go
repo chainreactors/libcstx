@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/chainreactors/libcstx/go/proto/cstxproto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // Graph is the graph namespace of a CSTX runtime. It owns graph data, native
@@ -28,6 +29,20 @@ func (g *Graph) Parse(ctx context.Context, payload *cstxproto.ParserPayload) (*c
 	return g.eng.graphParse(ctx, payload)
 }
 
+// IngestNative parses one artifact through its native Rust extension parser,
+// merges the resulting nodes and relationships directly into this graph,
+// applies optional link-context annotations, and runs native linker rules in
+// one call without an intermediate protobuf Graph roundtrip.
+//
+// The extension providing the parser for artifact must be enabled first, or
+// the call reports CodeNotFound.
+func (g *Graph) IngestNative(ctx context.Context, artifact string, data []byte, annotations *structpb.Struct) (*cstxproto.GraphIngestResult, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, err
+	}
+	return g.eng.graphIngestNative(ctx, artifact, data, annotations)
+}
+
 // Write atomically adds, merges, or replaces nodes and/or relationships from
 // one protobuf graph aggregate and returns the number of elements actually
 // changed. A no-op write reports zero and does not invalidate cursors.
@@ -44,6 +59,19 @@ func (g *Graph) Write(ctx context.Context, graph *cstxproto.Graph, mode cstxprot
 		return 0, &Error{Code: CodeInvalidArgument, Operation: "graph.write", Message: "graph must not be nil"}
 	}
 	return g.eng.graphWrite(ctx, graph, mode)
+}
+
+// WritePartial adds, merges, or replaces nodes and/or relationships leniently,
+// skipping dangling relationships whose endpoints do not exist and returning
+// a structured report of affected elements and skipped relationships.
+func (g *Graph) WritePartial(ctx context.Context, graph *cstxproto.Graph, mode cstxproto.WriteMode) (*cstxproto.GraphWriteReport, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, err
+	}
+	if graph == nil {
+		return nil, &Error{Code: CodeInvalidArgument, Operation: "graph.write_partial", Message: "graph must not be nil"}
+	}
+	return g.eng.graphWritePartial(ctx, graph, mode)
 }
 
 // Link derives relationships between the selected nodes from the registered

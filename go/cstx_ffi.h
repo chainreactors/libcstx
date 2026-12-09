@@ -107,6 +107,30 @@ CstxStatusCode cstx_sync(struct CstxHandle *handle, struct CstxBuffer *error);
 CstxStatusCode cstx_refresh(struct CstxHandle *handle, uint8_t *output, struct CstxBuffer *error);
 
 /**
+ * Return unified native memory and spill metrics across graph, file store,
+ * communities, and lexical index as a serialized `MemoryStats` protobuf.
+ */
+CstxStatusCode cstx_memory_stats(struct CstxHandle *handle,
+                                 struct CstxBuffer *output,
+                                 struct CstxBuffer *error);
+
+/**
+ * Release decoded page caches, zstd codec pools, and lazy substring indexes to
+ * reduce idle memory footprint.
+ */
+CstxStatusCode cstx_release_caches(struct CstxHandle *handle, struct CstxBuffer *error);
+
+/**
+ * Execute a globally comparable BM25 retrieval across multiple partition handles
+ * and return a serialized `MultiPartitionRagResult` protobuf.
+ */
+CstxStatusCode cstx_search_partitions(struct CstxHandle *const *handles,
+                                      size_t count,
+                                      struct CstxSlice query_bytes,
+                                      struct CstxBuffer *output,
+                                      struct CstxBuffer *error);
+
+/**
  * Register an extension contract encoded as protobuf.
  */
 CstxStatusCode cstx_extension_register(struct CstxHandle *handle,
@@ -158,6 +182,18 @@ CstxStatusCode cstx_graph_parse(struct CstxHandle *handle,
                                 struct CstxBuffer *error);
 
 /**
+ * Parse one artifact through its native Rust parser, merge directly into
+ * graph storage, apply optional link-context annotations (`google.protobuf.Struct`
+ * wire bytes, or empty slice for none), and run native linker rules in one call.
+ */
+CstxStatusCode cstx_graph_ingest_native(struct CstxHandle *handle,
+                                        struct CstxSlice artifact,
+                                        struct CstxSlice data,
+                                        struct CstxSlice annotations,
+                                        struct CstxBuffer *output,
+                                        struct CstxBuffer *error);
+
+/**
  * Add or merge a protobuf graph aggregate at the Rust-owned semantic boundary.
  * Add, merge, or replace nodes and/or relationships from a protobuf graph aggregate.
  */
@@ -166,6 +202,16 @@ CstxStatusCode cstx_graph_write(struct CstxHandle *handle,
                                 int32_t mode,
                                 uint64_t *affected,
                                 struct CstxBuffer *error);
+
+/**
+ * Lenient protobuf batch write: writes valid nodes/relationships, skips dangling
+ * relationships, and returns a serialized `GraphWriteReport` protobuf.
+ */
+CstxStatusCode cstx_graph_write_partial(struct CstxHandle *handle,
+                                        struct CstxSlice data,
+                                        int32_t mode,
+                                        struct CstxBuffer *output,
+                                        struct CstxBuffer *error);
 
 /**
  * Atomically remove nodes (and incident relationships) and/or relationships from a `GraphSelection`.
@@ -479,6 +525,15 @@ CstxStatusCode cstx_rag_index(struct CstxHandle *handle,
 CstxStatusCode cstx_rag_index_session_metadata(struct CstxRagIndexSession *session,
                                                struct CstxBuffer *output,
                                                struct CstxBuffer *error);
+
+/**
+ * Collect local lexical corpus statistics for a serialized `RagQuery` protobuf
+ * and return a serialized `CorpusStats` protobuf for cross-partition BM25.
+ */
+CstxStatusCode cstx_rag_lexical_stats(struct CstxHandle *handle,
+                                      struct CstxSlice query_bytes,
+                                      struct CstxBuffer *output,
+                                      struct CstxBuffer *error);
 
 CstxStatusCode cstx_rag_index_session_pending(struct CstxRagIndexSession *session,
                                               size_t offset,

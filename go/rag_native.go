@@ -15,14 +15,14 @@ import (
 	"runtime"
 
 	"github.com/chainreactors/libcstx/go/proto/cstxproto"
-	"google.golang.org/protobuf/proto"
 )
 
 func (e *nativeEngine) ragIndex(_ context.Context, plan *cstxproto.RagIndexPlan) (ragIndexSession, error) {
-	payload, err := proto.Marshal(plan)
+	payload, bp, err := marshalProto(plan)
 	if err != nil {
 		return nil, err
 	}
+	defer releaseMarshalBuf(bp)
 	var session *C.CstxRagIndexSession
 	err = statusCall("graph.rag.index", func(errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_rag_index(e.handle, byteSlice(payload), &session, errBuf)
@@ -36,10 +36,11 @@ func (e *nativeEngine) ragIndex(_ context.Context, plan *cstxproto.RagIndexPlan)
 }
 
 func (e *nativeEngine) ragRetrieve(_ context.Context, query *cstxproto.RagQuery) (ragRetrieval, error) {
-	payload, err := proto.Marshal(query)
+	payload, bp, err := marshalProto(query)
 	if err != nil {
 		return nil, err
 	}
+	defer releaseMarshalBuf(bp)
 	var retrieval *C.CstxRagRetrieval
 	err = statusCall("graph.rag.retrieve", func(errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_rag_retrieve(e.handle, byteSlice(payload), &retrieval, errBuf)
@@ -50,6 +51,19 @@ func (e *nativeEngine) ragRetrieve(_ context.Context, query *cstxproto.RagQuery)
 		return nil, err
 	}
 	return newNativeRagRetrieval(retrieval), nil
+}
+
+func (e *nativeEngine) ragLexicalStats(_ context.Context, query *cstxproto.RagQuery) (*cstxproto.CorpusStats, error) {
+	payload, bp, err := marshalProto(query)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseMarshalBuf(bp)
+	return protoResult[cstxproto.CorpusStats]("graph.rag.lexical_stats", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
+		rc := C.cstx_rag_lexical_stats(e.handle, byteSlice(payload), out, errBuf)
+		runtime.KeepAlive(payload)
+		return rc
+	})
 }
 
 // --- index session -------------------------------------------------------
@@ -129,10 +143,11 @@ func (r *nativeRagRetrieval) complete(_ context.Context, results *cstxproto.Reca
 	if r.retrieval == nil {
 		return nil, &Error{Code: CodeNotInitialized, Operation: "graph.rag.complete", Message: "retrieval is closed"}
 	}
-	payload, err := proto.Marshal(results)
+	payload, bp, err := marshalProto(results)
 	if err != nil {
 		return nil, err
 	}
+	defer releaseMarshalBuf(bp)
 	return protoResult[cstxproto.RagResult]("graph.rag.complete", func(out, errBuf *C.CstxBuffer) C.CstxStatusCode {
 		rc := C.cstx_rag_retrieval_complete(r.retrieval, byteSlice(payload), out, errBuf)
 		runtime.KeepAlive(payload)

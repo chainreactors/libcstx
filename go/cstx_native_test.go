@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/chainreactors/libcstx/go/plugins/easm"
@@ -244,8 +245,8 @@ func TestExtensionsSchemaSurface(t *testing.T) {
 	if err := rt.Extensions.Enable(testContext, "easm"); err != nil {
 		t.Fatalf("enable easm: %v", err)
 	}
-	builder := newExtensionBuilder("sdk-test", "1")
-	builder.Rule(&cstxproto.JoinRule{LeftTypeUrl: "type.googleapis.com/easm.Domain", RightTypeUrl: "type.googleapis.com/easm.Domain", RelationshipTypeUrl: "type.googleapis.com/easm.Uses", LeftKey: "domain", RightKey: "domain"})
+	builder := NewExtensionBuilder("sdk-test", "1")
+	builder.Rule(&cstxproto.JoinRule{LeftTypeUrl: "type.googleapis.com/easm.Domain", RightTypeUrl: "type.googleapis.com/easm.Domain", RelationshipTypeUrl: "type.googleapis.com/easm.Uses", LeftKey: "host", RightKey: "host"})
 	if err := rt.Extensions.Register(testContext, builder.Build()); err != nil {
 		t.Fatalf("register schema contract: %v", err)
 	}
@@ -308,10 +309,10 @@ func TestExtensions(t *testing.T) {
 		t.Fatalf("extension info: %+v", info)
 	}
 
-	builder := newExtensionBuilder("sdk-external", "")
+	builder := NewExtensionBuilder("sdk-external", "")
 	inputSchema, _ := structpb.NewStruct(map[string]any{"type": "object"})
 	builder.Parser("report", &cstxproto.ParserType{Artifact: "report", InputSchema: inputSchema})
-	builder.Rule(&cstxproto.JoinRule{LeftTypeUrl: "type.googleapis.com/easm.Domain", RightTypeUrl: "type.googleapis.com/easm.Domain", RelationshipTypeUrl: "type.googleapis.com/easm.Uses", LeftKey: "domain", RightKey: "domain"})
+	builder.Rule(&cstxproto.JoinRule{LeftTypeUrl: "type.googleapis.com/easm.Domain", RightTypeUrl: "type.googleapis.com/easm.Domain", RelationshipTypeUrl: "type.googleapis.com/easm.Uses", LeftKey: "host", RightKey: "host"})
 	if err := rt.Extensions.Register(ctx, builder.Build()); err != nil {
 		t.Fatalf("register external extension: %v", err)
 	}
@@ -738,7 +739,7 @@ func TestConformanceFixtureMatchesGoContract(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer rt.Close()
-	contract := newExtensionBuilder("conformance", "1.0").
+	contract := NewExtensionBuilder("conformance", "1.0").
 		Schema(string(fixture.Document)).Build()
 	if err := rt.Extensions.Register(testContext, contract); err != nil {
 		t.Fatalf("register: %v", err)
@@ -806,5 +807,136 @@ func TestConformanceFixtureMatchesGoContract(t *testing.T) {
 	}
 	if !reflect.DeepEqual(ids, fixture.Expected.NodeIDs) {
 		t.Fatalf("query ids = %v; want %v", ids, fixture.Expected.NodeIDs)
+	}
+}
+
+func TestPublicationPlanExternalObjectIDs(t *testing.T) {
+	rt := openRuntime(t)
+	nodes := make([]*cstxproto.Node, 64)
+	for i := range nodes {
+		nodes[i] = domainNode("host-" + strconv.Itoa(i) + ".example")
+	}
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{Nodes: nodes}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
+		t.Fatalf("write base nodes: %v", err)
+	}
+	ts1 := int64(100)
+	plan1, err := rt.Repo.Prepare(testContext, "base", "main", nil, nil, &ts1)
+	if err != nil {
+		t.Fatalf("prepare base: %v", err)
+	}
+	if len(plan1.GetExternalObjectIds()) != 0 {
+		t.Fatalf("base commit external_object_ids = %v, want empty", plan1.GetExternalObjectIds())
+	}
+	if err := rt.Repo.Accept(testContext, plan1.GetCommit().GetId()); err != nil {
+		t.Fatalf("accept base: %v", err)
+	}
+
+	addDomain(t, rt, "delta.example")
+	head := plan1.GetCommit().GetId()
+	ts2 := int64(200)
+	plan2, err := rt.Repo.Prepare(testContext, "delta", "main", &head, nil, &ts2)
+	if err != nil {
+		t.Fatalf("prepare delta: %v", err)
+	}
+	if len(plan2.GetExternalObjectIds()) == 0 {
+		t.Fatalf("delta commit external_object_ids unexpectedly empty")
+	}
+
+	// Verify exact match against a fresh runtime loaded only with plan2.Objects.
+	probe, err := Open(testContext, &cstxproto.RuntimeConfig{ProjectId: "probe"})
+	if err != nil {
+		t.Fatalf("open probe: %v", err)
+	}
+	defer probe.Close()
+	syncObjs := make([]*cstxproto.RepositoryState_Object, len(plan2.GetObjects()))
+	for i, obj := range plan2.GetObjects() {
+		syncObjs[i] = &cstxproto.RepositoryState_Object{Id: obj.GetId(), Payload: obj.GetPayload()}
+	}
+	if err := probe.Repo.Synchronize(testContext, &cstxproto.RepositoryState{Objects: syncObjs}); err != nil {
+		t.Fatalf("sync probe: %v", err)
+	}
+	want, err := probe.Repo.Missing(testContext, &cstxproto.RepositoryObjectPlan{
+		Kind:     cstxproto.RepositoryPlanKind_REPOSITORY_PLAN_TREE,
+		CommitId: plan2.GetCommit().GetId(),
+	})
+	if err != nil {
+		t.Fatalf("probe missing tree: %v", err)
+	}
+	if !reflect.DeepEqual(plan2.GetExternalObjectIds(), want.GetObjectIds()) {
+		t.Fatalf("external_object_ids = %v, want %v", plan2.GetExternalObjectIds(), want.GetObjectIds())
+	}
+}
+
+func TestRelationshipFilterByIDsAndReplaceMode(t *testing.T) {
+	rt := openRuntime(t)
+	for _, host := range []string{"a.example", "b.example", "c.example"} {
+		addDomain(t, rt, host)
+	}
+	rel1 := usesRelationship("domain:a.example", "domain:b.example")
+	rel1.Sources = []string{"s1"}
+	rel2 := usesRelationship("domain:b.example", "domain:c.example")
+	rel2.Sources = []string{"s2"}
+	if _, err := rt.Graph.Write(testContext, &cstxproto.Graph{Relationships: []*cstxproto.Relationship{rel1, rel2}}, cstxproto.WriteMode_WRITE_MODE_MERGE); err != nil {
+		t.Fatalf("write relationships: %v", err)
+	}
+
+	allCur, err := rt.Graph.Relationships(testContext, &cstxproto.RelationshipQuery{})
+	if err != nil {
+		t.Fatalf("list relationships: %v", err)
+	}
+	defer allCur.Close()
+	allPage, err := allCur.Page(testContext, 10, 1)
+	if err != nil {
+		t.Fatalf("all page: %v", err)
+	}
+	allRels := allPage.GetRelationships().GetValues()
+	if len(allRels) != 2 {
+		t.Fatalf("expected 2 relationships, got %d", len(allRels))
+	}
+	id1 := allRels[0].GetId()
+	id2 := allRels[1].GetId()
+
+	// Batch lookup by RelationshipIds.
+	byIDs, err := rt.Graph.Relationships(testContext, &cstxproto.RelationshipQuery{
+		Filter: &cstxproto.RelationshipFilter{RelationshipIds: []string{id2, id1, id2, "relationship:missing"}},
+	})
+	if err != nil {
+		t.Fatalf("relationships by ids: %v", err)
+	}
+	defer byIDs.Close()
+	page, err := byIDs.Page(testContext, 10, 1)
+	if err != nil {
+		t.Fatalf("by ids page: %v", err)
+	}
+	got := page.GetRelationships().GetValues()
+	if len(got) != 2 || got[0].GetId() != id2 || got[1].GetId() != id1 {
+		t.Fatalf("unexpected batch relationship order/content: %+v", got)
+	}
+
+	// WRITE_MODE_REPLACE no-op on identical relationship.
+	affected, err := rt.Graph.Write(testContext, &cstxproto.Graph{Relationships: []*cstxproto.Relationship{rel1}}, cstxproto.WriteMode_WRITE_MODE_REPLACE)
+	if err != nil {
+		t.Fatalf("replace noop: %v", err)
+	}
+	if affected != 0 {
+		t.Fatalf("replace noop affected=%d, want 0", affected)
+	}
+
+	// WRITE_MODE_REPLACE overwrites sources instead of merging.
+	rel1Replaced := usesRelationship("domain:a.example", "domain:b.example")
+	rel1Replaced.Sources = []string{"s3"}
+	affected, err = rt.Graph.Write(testContext, &cstxproto.Graph{Relationships: []*cstxproto.Relationship{rel1Replaced}}, cstxproto.WriteMode_WRITE_MODE_REPLACE)
+	if err != nil {
+		t.Fatalf("replace overwrite: %v", err)
+	}
+	if affected != 1 {
+		t.Fatalf("replace overwrite affected=%d, want 1", affected)
+	}
+	updated, err := rt.Graph.Relationship(testContext, id1)
+	if err != nil {
+		t.Fatalf("get updated relationship: %v", err)
+	}
+	if !reflect.DeepEqual(updated.GetSources(), []string{"s3"}) {
+		t.Fatalf("replaced sources = %v, want [s3]", updated.GetSources())
 	}
 }

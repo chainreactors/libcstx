@@ -6,7 +6,11 @@ import (
 	"sync"
 
 	"github.com/chainreactors/libcstx/go/proto/cstxproto"
+	"github.com/chainreactors/libcstx/go/proto/cstxserverpb"
 )
+
+// DefaultCursorPageSize is the default page size for native graph cursors.
+const DefaultCursorPageSize = 500
 
 type runtimeConfig struct {
 	projectID         string
@@ -14,6 +18,7 @@ type runtimeConfig struct {
 	storagePath       string
 	storageDurability string
 	storageCacheBytes uint64
+	memoryBudgetBytes uint64
 }
 
 func normalizeRuntimeConfig(value *cstxproto.RuntimeConfig) runtimeConfig {
@@ -30,6 +35,7 @@ func normalizeRuntimeConfig(value *cstxproto.RuntimeConfig) runtimeConfig {
 	config.storagePath = value.StoragePath
 	config.storageDurability = value.StorageDurability
 	config.storageCacheBytes = value.StorageCacheBytes
+	config.memoryBudgetBytes = value.MemoryBudgetBytes
 	return config
 }
 
@@ -51,26 +57,56 @@ type CSTX struct {
 	closed bool
 }
 
-// Open creates an in-memory or single-file native runtime depending on
-// whether RuntimeConfig.StoragePath is set.
+// Open creates an in-memory, single-file native runtime, or remote gRPC runtime
+// depending on RuntimeConfig.StoragePath (`grpc://`, `grpcs://`, `http://`, `https://`).
 func Open(ctx context.Context, value *cstxproto.RuntimeConfig) (*CSTX, error) {
 	if err := contextError(ctx); err != nil {
 		return nil, err
 	}
 	config := normalizeRuntimeConfig(value)
-	eng, err := newEngine(config)
-	if err != nil {
-		return nil, err
+	var (
+		eng engine
+		err error
+	)
+	if isRemoteURI(config.storagePath) {
+		remote, resolvedProjectID, dialErr := newRemoteBackend(ctx, config)
+		if dialErr != nil {
+			return nil, dialErr
+		}
+		config.projectID = resolvedProjectID
+		eng = remote
+	} else {
+		eng, err = newEngine(config)
+		if err != nil {
+			return nil, err
+		}
 	}
 	rt := wrapRuntime(eng, config.projectID)
 	rt.storagePath = config.storagePath
 	return rt, nil
 }
 
-// OpenFile opens or creates a single-file `.cstx` database at path with
-// default runtime settings.
+// OpenFile opens or creates a single-file `.cstx` database at path, or connects
+// to a remote `cstxd` server when path is a `grpc://` / `grpcs://` URI.
 func OpenFile(ctx context.Context, path string) (*CSTX, error) {
 	return Open(ctx, &cstxproto.RuntimeConfig{StoragePath: path})
+}
+
+// Subscribe streams commit events from a remote `cstxd` server.
+// Returns CodeUnsupported for local in-process runtimes.
+func (c *CSTX) Subscribe(ctx context.Context, req *cstxserverpb.SubscribeRequest) (*CommitStream, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, err
+	}
+	remote, ok := c.eng.(*remoteBackend)
+	if !ok {
+		return nil, &Error{
+			Code:      CodeUnsupported,
+			Operation: "runtime.subscribe",
+			Message:   "subscribe is only supported when connected to a remote cstxd server",
+		}
+	}
+	return remote.subscribe(ctx, req)
 }
 
 func wrapRuntime(eng engine, projectID string) *CSTX {
@@ -135,6 +171,36 @@ func (c *CSTX) Refresh(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return c.eng.refresh(ctx)
+}
+
+// MemoryStats returns unified native memory and spill metrics across graph
+// storage, file store cache, communities, and the built-in lexical index.
+func (c *CSTX) MemoryStats(ctx context.Context) (*cstxproto.MemoryStats, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, err
+	}
+	return c.eng.memoryStats(ctx)
+}
+
+// ReleaseCaches drops decoded page caches, zstd codec pools, and lazy
+// substring indexes to minimize idle memory usage.
+func (c *CSTX) ReleaseCaches(ctx context.Context) error {
+	if err := contextError(ctx); err != nil {
+		return err
+	}
+	return c.eng.releaseCaches(ctx)
+}
+
+// SearchPartitions executes a globally comparable BM25 retrieval across
+// multiple CSTX partitions in parallel and returns one globally ranked top-K result.
+func SearchPartitions(ctx context.Context, partitions []*CSTX, query *cstxproto.RagQuery) (*cstxproto.MultiPartitionRagResult, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, err
+	}
+	if query == nil {
+		return nil, &Error{Code: CodeInvalidArgument, Operation: "cstx.search_partitions", Message: "query must not be nil"}
+	}
+	return searchPartitionsNative(ctx, partitions, query)
 }
 
 // Close releases shared state and invalidates retained services and cursors.

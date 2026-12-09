@@ -3,6 +3,7 @@ package cstx
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -90,6 +91,12 @@ func EntityValue(nodeType string, values NodeValues) (*cstxproto.EntityValue, er
 			field.Value = &cstxproto.EntityField_Real{Real: typed}
 		case []string:
 			field.Value = &cstxproto.EntityField_List{List: &cstxproto.StringList{Values: typed}}
+		case map[string]any:
+			encoded, err := json.Marshal(typed)
+			if err != nil {
+				return nil, fmt.Errorf("cstx: field %q is not encodable as JSON: %w", name, err)
+			}
+			field.Value = &cstxproto.EntityField_Text{Text: string(encoded)}
 		default:
 			return nil, fmt.Errorf("cstx: field %q has unsupported type %T", name, value)
 		}

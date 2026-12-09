@@ -94,7 +94,7 @@ func (s Subdomain) CstxType() string { return "subdomain" }
 
 // EntityValue encodes Subdomain as the schema-named payload.
 func (s Subdomain) EntityValue() (*cstxproto.EntityValue, error) {
-	fields := make([]*cstxproto.EntityField, 0, 12)
+	fields := make([]*cstxproto.EntityField, 0, 11)
 	if len(s.A) > 0 {
 		fields = append(fields, &cstxproto.EntityField{Name: "a", Value: &cstxproto.EntityField_List{List: &cstxproto.StringList{Values: s.A}}})
 	}
@@ -123,9 +123,6 @@ func (s Subdomain) EntityValue() (*cstxproto.EntityValue, error) {
 	}
 	if len(s.Resolver) > 0 {
 		fields = append(fields, &cstxproto.EntityField{Name: "resolver", Value: &cstxproto.EntityField_List{List: &cstxproto.StringList{Values: s.Resolver}}})
-	}
-	if s.RootDomain != nil {
-		fields = append(fields, &cstxproto.EntityField{Name: "root_domain", Value: &cstxproto.EntityField_Text{Text: *s.RootDomain}})
 	}
 	if s.Ttl != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "ttl", Value: &cstxproto.EntityField_Number{Number: *s.Ttl}})
@@ -212,7 +209,7 @@ func (i Ip) CstxType() string { return "ip" }
 
 // EntityValue encodes Ip as the schema-named payload.
 func (i Ip) EntityValue() (*cstxproto.EntityValue, error) {
-	fields := make([]*cstxproto.EntityField, 0, 13)
+	fields := make([]*cstxproto.EntityField, 0, 12)
 	if i.Area != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "area", Value: &cstxproto.EntityField_Text{Text: *i.Area}})
 	}
@@ -227,9 +224,6 @@ func (i Ip) EntityValue() (*cstxproto.EntityValue, error) {
 	}
 	if i.CdnName != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "cdn_name", Value: &cstxproto.EntityField_Text{Text: *i.CdnName}})
-	}
-	if i.Cidr != nil {
-		fields = append(fields, &cstxproto.EntityField{Name: "cidr", Value: &cstxproto.EntityField_Text{Text: *i.Cidr}})
 	}
 	if i.Cloud != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "cloud", Value: &cstxproto.EntityField_Flag{Flag: *i.Cloud}})
@@ -456,16 +450,29 @@ type App struct {
 	Ip             *string        // ip
 	Port           *string        // port
 	Extra          map[string]any // extra
+	Body           *string        // body
+	FaviconId      *string        // favicon_id
+	BodyMd5        *string        // body_md5
+	BodySimhash    *string        // body_simhash
 }
 
 func (a App) CstxType() string { return "app" }
 
 // EntityValue encodes App as the schema-named payload.
 func (a App) EntityValue() (*cstxproto.EntityValue, error) {
-	fields := make([]*cstxproto.EntityField, 0, 16)
+	fields := make([]*cstxproto.EntityField, 0, 20)
 	fields = append(fields, &cstxproto.EntityField{Name: "app_id", Value: &cstxproto.EntityField_Text{Text: a.AppId}})
+	if a.Body != nil {
+		fields = append(fields, &cstxproto.EntityField{Name: "body", Value: &cstxproto.EntityField_Text{Text: *a.Body}})
+	}
 	if a.BodyLength != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "body_length", Value: &cstxproto.EntityField_Number{Number: *a.BodyLength}})
+	}
+	if a.BodyMd5 != nil {
+		fields = append(fields, &cstxproto.EntityField{Name: "body_md5", Value: &cstxproto.EntityField_Text{Text: *a.BodyMd5}})
+	}
+	if a.BodySimhash != nil {
+		fields = append(fields, &cstxproto.EntityField{Name: "body_simhash", Value: &cstxproto.EntityField_Text{Text: *a.BodySimhash}})
 	}
 	if a.ContentType != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "content_type", Value: &cstxproto.EntityField_Text{Text: *a.ContentType}})
@@ -476,6 +483,9 @@ func (a App) EntityValue() (*cstxproto.EntityValue, error) {
 			return nil, fmt.Errorf("cstx: field %q is not encodable as JSON: %w", "extra", err)
 		}
 		fields = append(fields, &cstxproto.EntityField{Name: "extra", Value: &cstxproto.EntityField_Text{Text: string(encoded)}})
+	}
+	if a.FaviconId != nil {
+		fields = append(fields, &cstxproto.EntityField{Name: "favicon_id", Value: &cstxproto.EntityField_Text{Text: *a.FaviconId}})
 	}
 	if len(a.Frameworks) > 0 {
 		fields = append(fields, &cstxproto.EntityField{Name: "frameworks", Value: &cstxproto.EntityField_List{List: &cstxproto.StringList{Values: a.Frameworks}}})
@@ -584,6 +594,18 @@ func AppFrom(value *cstxproto.EntityValue) (App, error) {
 					return out, fmt.Errorf("cstx: field %q is not a JSON document: %w", "extra", err)
 				}
 			}
+		case "body":
+			carried := field.GetText()
+			out.Body = &carried
+		case "favicon_id":
+			carried := field.GetText()
+			out.FaviconId = &carried
+		case "body_md5":
+			carried := field.GetText()
+			out.BodyMd5 = &carried
+		case "body_simhash":
+			carried := field.GetText()
+			out.BodySimhash = &carried
 		}
 	}
 	return out, nil
@@ -591,28 +613,37 @@ func AppFrom(value *cstxproto.EntityValue) (App, error) {
 
 // Url is the "url" node type.
 type Url struct {
-	Scheme      string         // scheme
-	Host        *string        // host
-	Port        *string        // port
-	Path        *string        // path
-	Ip          *string        // ip
-	StatusCode  *int64         // status_code
-	Title       *string        // title
-	BodyLength  *int64         // body_length
-	ContentType *string        // content_type
-	RedirectUrl *string        // redirect_url
-	Frameworks  []string       // frameworks
-	Url         string         // url
-	Extra       map[string]any // extra
+	Scheme       string         // scheme
+	Host         *string        // host
+	Port         *string        // port
+	Path         *string        // path
+	Ip           *string        // ip
+	StatusCode   *int64         // status_code
+	Title        *string        // title
+	BodyLength   *int64         // body_length
+	ContentType  *string        // content_type
+	RedirectUrl  *string        // redirect_url
+	Frameworks   []string       // frameworks
+	Url          string         // url
+	Extra        map[string]any // extra
+	ScreenshotId *string        // screenshot_id
+	BodyMd5      *string        // body_md5
+	BodySimhash  *string        // body_simhash
 }
 
 func (u Url) CstxType() string { return "url" }
 
 // EntityValue encodes Url as the schema-named payload.
 func (u Url) EntityValue() (*cstxproto.EntityValue, error) {
-	fields := make([]*cstxproto.EntityField, 0, 13)
+	fields := make([]*cstxproto.EntityField, 0, 16)
 	if u.BodyLength != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "body_length", Value: &cstxproto.EntityField_Number{Number: *u.BodyLength}})
+	}
+	if u.BodyMd5 != nil {
+		fields = append(fields, &cstxproto.EntityField{Name: "body_md5", Value: &cstxproto.EntityField_Text{Text: *u.BodyMd5}})
+	}
+	if u.BodySimhash != nil {
+		fields = append(fields, &cstxproto.EntityField{Name: "body_simhash", Value: &cstxproto.EntityField_Text{Text: *u.BodySimhash}})
 	}
 	if u.ContentType != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "content_type", Value: &cstxproto.EntityField_Text{Text: *u.ContentType}})
@@ -643,6 +674,9 @@ func (u Url) EntityValue() (*cstxproto.EntityValue, error) {
 		fields = append(fields, &cstxproto.EntityField{Name: "redirect_url", Value: &cstxproto.EntityField_Text{Text: *u.RedirectUrl}})
 	}
 	fields = append(fields, &cstxproto.EntityField{Name: "scheme", Value: &cstxproto.EntityField_Text{Text: u.Scheme}})
+	if u.ScreenshotId != nil {
+		fields = append(fields, &cstxproto.EntityField{Name: "screenshot_id", Value: &cstxproto.EntityField_Text{Text: *u.ScreenshotId}})
+	}
 	if u.StatusCode != nil {
 		fields = append(fields, &cstxproto.EntityField{Name: "status_code", Value: &cstxproto.EntityField_Number{Number: *u.StatusCode}})
 	}
@@ -711,6 +745,15 @@ func UrlFrom(value *cstxproto.EntityValue) (Url, error) {
 					return out, fmt.Errorf("cstx: field %q is not a JSON document: %w", "extra", err)
 				}
 			}
+		case "screenshot_id":
+			carried := field.GetText()
+			out.ScreenshotId = &carried
+		case "body_md5":
+			carried := field.GetText()
+			out.BodyMd5 = &carried
+		case "body_simhash":
+			carried := field.GetText()
+			out.BodySimhash = &carried
 		}
 	}
 	return out, nil

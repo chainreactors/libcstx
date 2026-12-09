@@ -124,7 +124,7 @@ class RelationSchema(BaseModel):
 
     relation_type: str
     message: str
-    fields: Tuple[FieldSchema, ...]
+    fields: Tuple[FieldSchema, ...] = ()
 
     @classmethod
     def parse(cls, relation_type: str, data: Mapping[str, Any]) -> "RelationSchema":
@@ -206,6 +206,14 @@ class ExtensionSchema(BaseModel):
         return cls.parse(json.loads(text))
 
 
+def _json_column(fields: Tuple[FieldSchema, ...]) -> Optional[str]:
+    """The first field declared as a JSON bag (``column: "json"``), if any."""
+    for field in fields:
+        if field.column == "json":
+            return field.name
+    return None
+
+
 class SchemaRegistry:
     """A read view of the schemas a runtime holds.
 
@@ -227,6 +235,12 @@ class SchemaRegistry:
         self._relations: Dict[str, RelationSchema] = {}
         self._nodes_by_message: Dict[str, NodeSchema] = {}
         self._relations_by_message: Dict[str, RelationSchema] = {}
+        # Derived per-type answers. They are asked once per decoded row, so
+        # they are computed when the view changes rather than on every read.
+        self._node_json_columns: Dict[str, Optional[str]] = {}
+        self._relation_json_columns: Dict[str, Optional[str]] = {}
+        self._node_field_names: Dict[str, frozenset] = {}
+        self._flags: Dict[str, Tuple[int, bool]] = {}
 
     def _install(self, schema: ExtensionSchema) -> ExtensionSchema:
         """Record one extension, replacing any earlier version of itself."""
@@ -244,23 +258,39 @@ class SchemaRegistry:
         self._relations.clear()
         self._nodes_by_message.clear()
         self._relations_by_message.clear()
+        self._node_json_columns.clear()
+        self._relation_json_columns.clear()
+        self._node_field_names.clear()
+        self._flags.clear()
         # Short names are built only where they are unambiguous. Rust resolves
         # a bare message name to nothing when two packages both spell it that
         # way; answering with whichever landed first would be a different
         # answer to the same question.
         node_short: Dict[str, list] = {}
         relation_short: Dict[str, list] = {}
+        claimed_bits: Dict[int, str] = {}
         for schema in self._extensions.values():
             for node in schema.nodes.values():
                 self._nodes[node.node_type] = node
                 self._nodes_by_message[node.message] = node
+                self._node_json_columns[node.node_type] = _json_column(node.fields)
+                self._node_field_names[node.node_type] = frozenset(
+                    field.name for field in node.fields
+                )
                 node_short.setdefault(_message_short_name(node.message), []).append(node)
             for relation in schema.relations.values():
                 self._relations[relation.relation_type] = relation
                 self._relations_by_message[relation.message] = relation
+                self._relation_json_columns[relation.relation_type] = _json_column(
+                    relation.fields
+                )
                 relation_short.setdefault(
                     _message_short_name(relation.message), []
                 ).append(relation)
+            for flag, declaration in schema.flags.items():
+                if claimed_bits.setdefault(declaration.bit, flag) != flag:
+                    continue
+                self._flags[flag] = (declaration.bit, declaration.default_exclude)
         for short, nodes in node_short.items():
             if len(nodes) == 1 and short not in self._nodes_by_message:
                 self._nodes_by_message[short] = nodes[0]
@@ -276,10 +306,22 @@ class SchemaRegistry:
     def extension(self, name: str) -> Optional[ExtensionSchema]:
         return self._extensions.get(name)
 
+    def flags(self) -> Dict[str, Tuple[int, bool]]:
+        """Cached `name -> (bit, default_exclude)` map across loaded extensions."""
+        return self._flags
+
     # ── nodes ──
 
     def node(self, node_type: str) -> Optional[NodeSchema]:
         return self._nodes.get(node_type)
+
+    def node_json_column(self, node_type: str) -> Optional[str]:
+        """The name of this node type's declared JSON bag, if it has one."""
+        return self._node_json_columns.get(node_type)
+
+    def node_field_names(self, node_type: str) -> Optional[frozenset]:
+        """The column names this node type declares; None for an unknown type."""
+        return self._node_field_names.get(node_type)
 
     def node_types(self) -> Tuple[str, ...]:
         return tuple(self._nodes)
@@ -296,6 +338,10 @@ class SchemaRegistry:
 
     def relation(self, relation_type: str) -> Optional[RelationSchema]:
         return self._relations.get(relation_type)
+
+    def relation_json_column(self, relation_type: str) -> Optional[str]:
+        """The name of this relation type's declared JSON bag, if it has one."""
+        return self._relation_json_columns.get(relation_type)
 
     def relation_types(self) -> Tuple[str, ...]:
         return tuple(self._relations)

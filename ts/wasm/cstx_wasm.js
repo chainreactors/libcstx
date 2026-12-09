@@ -107,27 +107,6 @@ export class Extensions {
         }
     }
     /**
-     * @param {string} node_type
-     * @returns {boolean}
-     */
-    contains(node_type) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            const ptr0 = passStringToWasm0(node_type, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len0 = WASM_VECTOR_LEN;
-            wasm.extensions_contains(retptr, this.__wbg_ptr, ptr0, len0);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return r0 !== 0;
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
      * @param {string} name
      */
     enable(name) {
@@ -141,27 +120,6 @@ export class Extensions {
             if (r1) {
                 throw takeObject(r0);
             }
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
-     * @param {string} name
-     * @returns {any}
-     */
-    info(name) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            const ptr0 = passStringToWasm0(name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len0 = WASM_VECTOR_LEN;
-            wasm.extensions_info(retptr, this.__wbg_ptr, ptr0, len0);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -185,27 +143,6 @@ export class Extensions {
         }
     }
     /**
-     * @param {string} artifact
-     * @returns {boolean}
-     */
-    parsesArtifact(artifact) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            const ptr0 = passStringToWasm0(artifact, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len0 = WASM_VECTOR_LEN;
-            wasm.extensions_parsesArtifact(retptr, this.__wbg_ptr, ptr0, len0);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return r0 !== 0;
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
      * @param {any} contract
      */
     register(contract) {
@@ -217,27 +154,6 @@ export class Extensions {
             if (r1) {
                 throw takeObject(r0);
             }
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
-     * @param {string} node_type
-     * @returns {any}
-     */
-    schema(node_type) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            const ptr0 = passStringToWasm0(node_type, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len0 = WASM_VECTOR_LEN;
-            wasm.extensions_schema(retptr, this.__wbg_ptr, ptr0, len0);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -300,78 +216,6 @@ export class Graph {
         }
     }
     /**
-     * @param {any} nodes
-     * @returns {bigint}
-     */
-    addNodes(nodes) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            wasm.graph_addNodes(retptr, this.__wbg_ptr, addHeapObject(nodes));
-            var r0 = getDataViewMemory0().getBigInt64(retptr + 8 * 0, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
-            if (r3) {
-                throw takeObject(r2);
-            }
-            return BigInt.asUintN(64, r0);
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
-     * @param {string} source_id
-     * @param {string} target_id
-     * @param {string} relation
-     * @param {string[] | null} [sources]
-     * @param {any | null} [model]
-     * @param {string | null} [identity_key]
-     * @returns {any}
-     */
-    addRelationship(source_id, target_id, relation, sources, model, identity_key) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            const ptr0 = passStringToWasm0(source_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len0 = WASM_VECTOR_LEN;
-            const ptr1 = passStringToWasm0(target_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len1 = WASM_VECTOR_LEN;
-            const ptr2 = passStringToWasm0(relation, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len2 = WASM_VECTOR_LEN;
-            var ptr3 = isLikeNone(sources) ? 0 : passArrayJsValueToWasm0(sources, wasm.__wbindgen_export);
-            var len3 = WASM_VECTOR_LEN;
-            var ptr4 = isLikeNone(identity_key) ? 0 : passStringToWasm0(identity_key, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            var len4 = WASM_VECTOR_LEN;
-            wasm.graph_addRelationship(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, isLikeNone(model) ? 0 : addHeapObject(model), ptr4, len4);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return takeObject(r0);
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
-     * @param {any} relationships
-     * @returns {bigint}
-     */
-    addRelationships(relationships) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            wasm.graph_addRelationships(retptr, this.__wbg_ptr, addHeapObject(relationships));
-            var r0 = getDataViewMemory0().getBigInt64(retptr + 8 * 0, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
-            if (r3) {
-                throw takeObject(r2);
-            }
-            return BigInt.asUintN(64, r0);
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
      * Execute the single typed graph algorithm atom.
      * @param {any} algorithm
      * @param {string | null} [selection]
@@ -417,7 +261,7 @@ export class Graph {
     }
     /**
      * @param {string} node_id
-     * @param {string | null} [direction]
+     * @param {number | null} [direction]
      * @returns {bigint}
      */
     degree(node_id, direction) {
@@ -425,9 +269,31 @@ export class Graph {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
             const ptr0 = passStringToWasm0(node_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
             const len0 = WASM_VECTOR_LEN;
-            var ptr1 = isLikeNone(direction) ? 0 : passStringToWasm0(direction, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            wasm.graph_degree(retptr, this.__wbg_ptr, ptr0, len0, isLikeNone(direction) ? Number.MAX_SAFE_INTEGER : (direction) >> 0);
+            var r0 = getDataViewMemory0().getBigInt64(retptr + 8 * 0, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            return BigInt.asUintN(64, r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * @param {string[] | null} [node_ids]
+     * @param {string[] | null} [relationship_ids]
+     * @returns {bigint}
+     */
+    delete(node_ids, relationship_ids) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            var ptr0 = isLikeNone(node_ids) ? 0 : passArrayJsValueToWasm0(node_ids, wasm.__wbindgen_export);
+            var len0 = WASM_VECTOR_LEN;
+            var ptr1 = isLikeNone(relationship_ids) ? 0 : passArrayJsValueToWasm0(relationship_ids, wasm.__wbindgen_export);
             var len1 = WASM_VECTOR_LEN;
-            wasm.graph_degree(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1);
+            wasm.graph_delete(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1);
             var r0 = getDataViewMemory0().getBigInt64(retptr + 8 * 0, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
@@ -618,7 +484,7 @@ export class Graph {
     }
     /**
      * @param {string} node_id
-     * @param {string | null} [direction]
+     * @param {number | null} [direction]
      * @param {any | null} [options]
      * @returns {GraphCursor}
      */
@@ -627,9 +493,7 @@ export class Graph {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
             const ptr0 = passStringToWasm0(node_id, wasm.__wbindgen_export, wasm.__wbindgen_export2);
             const len0 = WASM_VECTOR_LEN;
-            var ptr1 = isLikeNone(direction) ? 0 : passStringToWasm0(direction, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            var len1 = WASM_VECTOR_LEN;
-            wasm.graph_neighbors(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, isLikeNone(options) ? 0 : addHeapObject(options));
+            wasm.graph_neighbors(retptr, this.__wbg_ptr, ptr0, len0, isLikeNone(direction) ? Number.MAX_SAFE_INTEGER : (direction) >> 0, isLikeNone(options) ? 0 : addHeapObject(options));
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
@@ -681,24 +545,6 @@ export class Graph {
         }
     }
     /**
-     * @returns {any}
-     */
-    nodeTypes() {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            wasm.graph_nodeTypes(retptr, this.__wbg_ptr);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return takeObject(r0);
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
      * @param {any | null} [options]
      * @returns {GraphCursor}
      */
@@ -713,6 +559,34 @@ export class Graph {
                 throw takeObject(r1);
             }
             return GraphCursor.__wrap(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Parse one extension artifact without mutating this graph.
+     * @param {string} plugin
+     * @param {string} artifact
+     * @param {Uint8Array} data
+     * @returns {any}
+     */
+    parse(plugin, artifact, data) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(plugin, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            const ptr1 = passStringToWasm0(artifact, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            const len1 = WASM_VECTOR_LEN;
+            const ptr2 = passArray8ToWasm0(data, wasm.__wbindgen_export);
+            const len2 = WASM_VECTOR_LEN;
+            wasm.graph_parse(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
@@ -890,26 +764,6 @@ export class Graph {
         }
     }
     /**
-     * @param {Graph} other
-     * @returns {CSTX}
-     */
-    union(other) {
-        try {
-            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            _assertClass(other, Graph);
-            wasm.graph_union(retptr, this.__wbg_ptr, other.__wbg_ptr);
-            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
-            if (r2) {
-                throw takeObject(r1);
-            }
-            return CSTX.__wrap(r0);
-        } finally {
-            wasm.__wbindgen_add_to_stack_pointer(16);
-        }
-    }
-    /**
      * @param {string[]} node_ids
      * @param {bigint | null} [add]
      * @param {bigint | null} [remove]
@@ -922,6 +776,26 @@ export class Graph {
             const ptr0 = passArrayJsValueToWasm0(node_ids, wasm.__wbindgen_export);
             const len0 = WASM_VECTOR_LEN;
             wasm.graph_updateNodeFlags(retptr, this.__wbg_ptr, ptr0, len0, !isLikeNone(add), isLikeNone(add) ? BigInt(0) : add, !isLikeNone(remove), isLikeNone(remove) ? BigInt(0) : remove, !isLikeNone(set_to), isLikeNone(set_to) ? BigInt(0) : set_to);
+            var r0 = getDataViewMemory0().getBigInt64(retptr + 8 * 0, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            return BigInt.asUintN(64, r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * @param {any} graph
+     * @param {number | null} [mode]
+     * @returns {bigint}
+     */
+    write(graph, mode) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.graph_write(retptr, this.__wbg_ptr, addHeapObject(graph), isLikeNone(mode) ? Number.MAX_SAFE_INTEGER : (mode) >> 0);
             var r0 = getDataViewMemory0().getBigInt64(retptr + 8 * 0, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
             var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
@@ -1152,7 +1026,7 @@ export class Repository {
      * @param {string} base
      * @param {string} head
      * @param {number | null} [limit]
-     * @param {string | null} [detail]
+     * @param {number | null} [detail]
      * @returns {any}
      */
     diff(base, head, limit, detail) {
@@ -1162,9 +1036,7 @@ export class Repository {
             const len0 = WASM_VECTOR_LEN;
             const ptr1 = passStringToWasm0(head, wasm.__wbindgen_export, wasm.__wbindgen_export2);
             const len1 = WASM_VECTOR_LEN;
-            var ptr2 = isLikeNone(detail) ? 0 : passStringToWasm0(detail, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            var len2 = WASM_VECTOR_LEN;
-            wasm.repository_diff(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, isLikeNone(limit) ? Number.MAX_SAFE_INTEGER : (limit) >>> 0, ptr2, len2);
+            wasm.repository_diff(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, isLikeNone(limit) ? Number.MAX_SAFE_INTEGER : (limit) >>> 0, isLikeNone(detail) ? Number.MAX_SAFE_INTEGER : (detail) >> 0);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
@@ -1748,6 +1620,13 @@ let heap_next = heap.length;
 
 function isLikeNone(x) {
     return x === undefined || x === null;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArrayJsValueToWasm0(array, malloc) {
