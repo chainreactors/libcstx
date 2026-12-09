@@ -99,7 +99,7 @@ func openDynamicRuntime(t *testing.T, fixture dynamicFixture) *CSTX {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { runtime.Close() })
-	contract := newExtensionBuilder("acme", "1.0").Schema(string(fixture.Document)).Build()
+	contract := NewExtensionBuilder("acme", "1.0").Schema(string(fixture.Document)).Build()
 	if err := runtime.Extensions.Register(context.Background(), contract); err != nil {
 		t.Fatalf("register: %v", err)
 	}

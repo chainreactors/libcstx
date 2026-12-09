@@ -47,19 +47,6 @@ class NodeFlagUpdateMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     NODE_FLAG_UPDATE_MERGE: _ClassVar[NodeFlagUpdateMode]
     NODE_FLAG_UPDATE_REPLACE: _ClassVar[NodeFlagUpdateMode]
 
-class ObjectKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
-    __slots__ = ()
-    OBJECT_KIND_UNSPECIFIED: _ClassVar[ObjectKind]
-    OBJECT_KIND_TREE: _ClassVar[ObjectKind]
-    OBJECT_KIND_STAT: _ClassVar[ObjectKind]
-    OBJECT_KIND_MERGE: _ClassVar[ObjectKind]
-    OBJECT_KIND_DELTA: _ClassVar[ObjectKind]
-    OBJECT_KIND_PREPARE: _ClassVar[ObjectKind]
-    OBJECT_KIND_HISTORY: _ClassVar[ObjectKind]
-    OBJECT_KIND_COMMITS: _ClassVar[ObjectKind]
-    OBJECT_KIND_DIFF: _ClassVar[ObjectKind]
-    OBJECT_KIND_CLOSURE: _ClassVar[ObjectKind]
-
 class RepositoryObjectKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     REPOSITORY_OBJECT_KIND_UNSPECIFIED: _ClassVar[RepositoryObjectKind]
@@ -134,16 +121,6 @@ PARAMETERLESS_TOPOLOGICAL_ORDER: ParameterlessAlgorithm
 NODE_FLAG_UPDATE_UNSPECIFIED: NodeFlagUpdateMode
 NODE_FLAG_UPDATE_MERGE: NodeFlagUpdateMode
 NODE_FLAG_UPDATE_REPLACE: NodeFlagUpdateMode
-OBJECT_KIND_UNSPECIFIED: ObjectKind
-OBJECT_KIND_TREE: ObjectKind
-OBJECT_KIND_STAT: ObjectKind
-OBJECT_KIND_MERGE: ObjectKind
-OBJECT_KIND_DELTA: ObjectKind
-OBJECT_KIND_PREPARE: ObjectKind
-OBJECT_KIND_HISTORY: ObjectKind
-OBJECT_KIND_COMMITS: ObjectKind
-OBJECT_KIND_DIFF: ObjectKind
-OBJECT_KIND_CLOSURE: ObjectKind
 REPOSITORY_OBJECT_KIND_UNSPECIFIED: RepositoryObjectKind
 REPOSITORY_OBJECT_KIND_TREE: RepositoryObjectKind
 REPOSITORY_OBJECT_KIND_COMMIT: RepositoryObjectKind
@@ -244,12 +221,14 @@ class RuntimeConfig(_message.Message):
     STORAGE_PATH_FIELD_NUMBER: _ClassVar[int]
     STORAGE_DURABILITY_FIELD_NUMBER: _ClassVar[int]
     STORAGE_CACHE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    MEMORY_BUDGET_BYTES_FIELD_NUMBER: _ClassVar[int]
     project_id: str
     cursor_page_size: int
     storage_path: str
     storage_durability: str
     storage_cache_bytes: int
-    def __init__(self, project_id: _Optional[str] = ..., cursor_page_size: _Optional[int] = ..., storage_path: _Optional[str] = ..., storage_durability: _Optional[str] = ..., storage_cache_bytes: _Optional[int] = ...) -> None: ...
+    memory_budget_bytes: int
+    def __init__(self, project_id: _Optional[str] = ..., cursor_page_size: _Optional[int] = ..., storage_path: _Optional[str] = ..., storage_durability: _Optional[str] = ..., storage_cache_bytes: _Optional[int] = ..., memory_budget_bytes: _Optional[int] = ...) -> None: ...
 
 class StorageStats(_message.Message):
     __slots__ = ()
@@ -557,11 +536,13 @@ class RelationshipFilter(_message.Message):
     TARGET_ID_FIELD_NUMBER: _ClassVar[int]
     RELATIONSHIP_TYPES_FIELD_NUMBER: _ClassVar[int]
     SOURCES_FIELD_NUMBER: _ClassVar[int]
+    RELATIONSHIP_IDS_FIELD_NUMBER: _ClassVar[int]
     source_id: str
     target_id: str
     relationship_types: _containers.RepeatedScalarFieldContainer[str]
     sources: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, source_id: _Optional[str] = ..., target_id: _Optional[str] = ..., relationship_types: _Optional[_Iterable[str]] = ..., sources: _Optional[_Iterable[str]] = ...) -> None: ...
+    relationship_ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, source_id: _Optional[str] = ..., target_id: _Optional[str] = ..., relationship_types: _Optional[_Iterable[str]] = ..., sources: _Optional[_Iterable[str]] = ..., relationship_ids: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class NodeQuery(_message.Message):
     __slots__ = ()
@@ -976,6 +957,7 @@ class GraphIngestResult(_message.Message):
     NODE_COUNT_FIELD_NUMBER: _ClassVar[int]
     RELATIONSHIP_COUNT_FIELD_NUMBER: _ClassVar[int]
     NODES_BY_TYPE_FIELD_NUMBER: _ClassVar[int]
+    OBSERVED_NODE_IDS_FIELD_NUMBER: _ClassVar[int]
     records_parsed: int
     new_nodes: int
     updated_nodes: int
@@ -984,7 +966,8 @@ class GraphIngestResult(_message.Message):
     node_count: int
     relationship_count: int
     nodes_by_type: _containers.ScalarMap[str, int]
-    def __init__(self, records_parsed: _Optional[int] = ..., new_nodes: _Optional[int] = ..., updated_nodes: _Optional[int] = ..., new_relationships: _Optional[int] = ..., node_ids: _Optional[_Iterable[str]] = ..., node_count: _Optional[int] = ..., relationship_count: _Optional[int] = ..., nodes_by_type: _Optional[_Mapping[str, int]] = ...) -> None: ...
+    observed_node_ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, records_parsed: _Optional[int] = ..., new_nodes: _Optional[int] = ..., updated_nodes: _Optional[int] = ..., new_relationships: _Optional[int] = ..., node_ids: _Optional[_Iterable[str]] = ..., node_count: _Optional[int] = ..., relationship_count: _Optional[int] = ..., nodes_by_type: _Optional[_Mapping[str, int]] = ..., observed_node_ids: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class GraphLinkResult(_message.Message):
     __slots__ = ()
@@ -1064,10 +1047,12 @@ class PublicationPlan(_message.Message):
     COMMIT_FIELD_NUMBER: _ClassVar[int]
     INDEX_ROOT_FIELD_NUMBER: _ClassVar[int]
     OBJECTS_FIELD_NUMBER: _ClassVar[int]
+    EXTERNAL_OBJECT_IDS_FIELD_NUMBER: _ClassVar[int]
     commit: Commit
     index_root: str
     objects: _containers.RepeatedCompositeFieldContainer[RepositoryObject]
-    def __init__(self, commit: _Optional[_Union[Commit, _Mapping]] = ..., index_root: _Optional[str] = ..., objects: _Optional[_Iterable[_Union[RepositoryObject, _Mapping]]] = ...) -> None: ...
+    external_object_ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, commit: _Optional[_Union[Commit, _Mapping]] = ..., index_root: _Optional[str] = ..., objects: _Optional[_Iterable[_Union[RepositoryObject, _Mapping]]] = ..., external_object_ids: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class RepositoryState(_message.Message):
     __slots__ = ()
@@ -1193,10 +1178,18 @@ class RagIndexPlan(_message.Message):
     COMMIT_FIELD_NUMBER: _ClassVar[int]
     MODE_FIELD_NUMBER: _ClassVar[int]
     CHANGES_FIELD_NUMBER: _ClassVar[int]
+    COMMUNITIES_FIELD_NUMBER: _ClassVar[int]
+    RETAIN_RECORDS_FIELD_NUMBER: _ClassVar[int]
+    INCLUDE_RELATIONSHIPS_FIELD_NUMBER: _ClassVar[int]
+    PERSIST_FIELD_NUMBER: _ClassVar[int]
     commit: str
     mode: RagIndexMode
     changes: RagGraphChanges
-    def __init__(self, commit: _Optional[str] = ..., mode: _Optional[_Union[RagIndexMode, str]] = ..., changes: _Optional[_Union[RagGraphChanges, _Mapping]] = ...) -> None: ...
+    communities: bool
+    retain_records: bool
+    include_relationships: bool
+    persist: bool
+    def __init__(self, commit: _Optional[str] = ..., mode: _Optional[_Union[RagIndexMode, str]] = ..., changes: _Optional[_Union[RagGraphChanges, _Mapping]] = ..., communities: _Optional[bool] = ..., retain_records: _Optional[bool] = ..., include_relationships: _Optional[bool] = ..., persist: _Optional[bool] = ...) -> None: ...
 
 class RagRecordPage(_message.Message):
     __slots__ = ()
@@ -1266,6 +1259,8 @@ class RagPolicy(_message.Message):
     EPSILON_FIELD_NUMBER: _ClassVar[int]
     COMMUNITIES_FIELD_NUMBER: _ClassVar[int]
     USE_LEXICAL_FIELD_NUMBER: _ClassVar[int]
+    MAX_STALENESS_GENERATIONS_FIELD_NUMBER: _ClassVar[int]
+    PREFIX_MATCHING_FIELD_NUMBER: _ClassVar[int]
     rrf_k: float
     candidate_multiplier: int
     damping: float
@@ -1274,7 +1269,9 @@ class RagPolicy(_message.Message):
     epsilon: float
     communities: bool
     use_lexical: bool
-    def __init__(self, rrf_k: _Optional[float] = ..., candidate_multiplier: _Optional[int] = ..., damping: _Optional[float] = ..., propagation_iterations: _Optional[int] = ..., max_path_depth: _Optional[int] = ..., epsilon: _Optional[float] = ..., communities: _Optional[bool] = ..., use_lexical: _Optional[bool] = ...) -> None: ...
+    max_staleness_generations: int
+    prefix_matching: bool
+    def __init__(self, rrf_k: _Optional[float] = ..., candidate_multiplier: _Optional[int] = ..., damping: _Optional[float] = ..., propagation_iterations: _Optional[int] = ..., max_path_depth: _Optional[int] = ..., epsilon: _Optional[float] = ..., communities: _Optional[bool] = ..., use_lexical: _Optional[bool] = ..., max_staleness_generations: _Optional[int] = ..., prefix_matching: _Optional[bool] = ...) -> None: ...
 
 class RagQuery(_message.Message):
     __slots__ = ()
@@ -1283,12 +1280,14 @@ class RagQuery(_message.Message):
     FILTER_FIELD_NUMBER: _ClassVar[int]
     POLICY_FIELD_NUMBER: _ClassVar[int]
     CONTEXT_BUDGET_FIELD_NUMBER: _ClassVar[int]
+    GLOBAL_STATS_FIELD_NUMBER: _ClassVar[int]
     text: str
     limit: int
     filter: RagFilter
     policy: RagPolicy
     context_budget: int
-    def __init__(self, text: _Optional[str] = ..., limit: _Optional[int] = ..., filter: _Optional[_Union[RagFilter, _Mapping]] = ..., policy: _Optional[_Union[RagPolicy, _Mapping]] = ..., context_budget: _Optional[int] = ...) -> None: ...
+    global_stats: CorpusStats
+    def __init__(self, text: _Optional[str] = ..., limit: _Optional[int] = ..., filter: _Optional[_Union[RagFilter, _Mapping]] = ..., policy: _Optional[_Union[RagPolicy, _Mapping]] = ..., context_budget: _Optional[int] = ..., global_stats: _Optional[_Union[CorpusStats, _Mapping]] = ...) -> None: ...
 
 class RankedNode(_message.Message):
     __slots__ = ()
@@ -1365,6 +1364,7 @@ class RagResult(_message.Message):
     PROVENANCE_FIELD_NUMBER: _ClassVar[int]
     DROPPED_RECORDS_FIELD_NUMBER: _ClassVar[int]
     EXTENSIONS_FIELD_NUMBER: _ClassVar[int]
+    INDEX_LAG_FIELD_NUMBER: _ClassVar[int]
     commit: str
     nodes: _containers.RepeatedCompositeFieldContainer[RankedNode]
     relationships: _containers.RepeatedCompositeFieldContainer[RankedRelationship]
@@ -1374,7 +1374,8 @@ class RagResult(_message.Message):
     provenance: _containers.RepeatedCompositeFieldContainer[EvidenceProvenance]
     dropped_records: _containers.RepeatedScalarFieldContainer[str]
     extensions: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, commit: _Optional[str] = ..., nodes: _Optional[_Iterable[_Union[RankedNode, _Mapping]]] = ..., relationships: _Optional[_Iterable[_Union[RankedRelationship, _Mapping]]] = ..., paths: _Optional[_Iterable[_Union[RagPath, _Mapping]]] = ..., communities: _Optional[_Iterable[_Union[RagCommunityHit, _Mapping]]] = ..., context: _Optional[_Iterable[_Union[RagContextBlock, _Mapping]]] = ..., provenance: _Optional[_Iterable[_Union[EvidenceProvenance, _Mapping]]] = ..., dropped_records: _Optional[_Iterable[str]] = ..., extensions: _Optional[_Iterable[str]] = ...) -> None: ...
+    index_lag: int
+    def __init__(self, commit: _Optional[str] = ..., nodes: _Optional[_Iterable[_Union[RankedNode, _Mapping]]] = ..., relationships: _Optional[_Iterable[_Union[RankedRelationship, _Mapping]]] = ..., paths: _Optional[_Iterable[_Union[RagPath, _Mapping]]] = ..., communities: _Optional[_Iterable[_Union[RagCommunityHit, _Mapping]]] = ..., context: _Optional[_Iterable[_Union[RagContextBlock, _Mapping]]] = ..., provenance: _Optional[_Iterable[_Union[EvidenceProvenance, _Mapping]]] = ..., dropped_records: _Optional[_Iterable[str]] = ..., extensions: _Optional[_Iterable[str]] = ..., index_lag: _Optional[int] = ...) -> None: ...
 
 class ExtensionContract(_message.Message):
     __slots__ = ()
@@ -1413,14 +1414,6 @@ class ExtensionDefinition(_message.Message):
     def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ..., parsers: _Optional[_Mapping[str, ParserType]] = ..., rules: _Optional[_Iterable[_Union[JoinRule, _Mapping]]] = ..., schema: _Optional[str] = ...) -> None: ...
 
 class NodeType(_message.Message):
-    __slots__ = ()
-    TYPE_URL_FIELD_NUMBER: _ClassVar[int]
-    METADATA_FIELD_NUMBER: _ClassVar[int]
-    type_url: str
-    metadata: _struct_pb2.Struct
-    def __init__(self, type_url: _Optional[str] = ..., metadata: _Optional[_Union[_struct_pb2.Struct, _Mapping]] = ...) -> None: ...
-
-class RelationshipType(_message.Message):
     __slots__ = ()
     TYPE_URL_FIELD_NUMBER: _ClassVar[int]
     METADATA_FIELD_NUMBER: _ClassVar[int]
@@ -1491,3 +1484,116 @@ class AnchorConceptCatalog(_message.Message):
     CONCEPTS_FIELD_NUMBER: _ClassVar[int]
     concepts: _containers.RepeatedCompositeFieldContainer[AnchorConcept]
     def __init__(self, concepts: _Optional[_Iterable[_Union[AnchorConcept, _Mapping]]] = ...) -> None: ...
+
+class LexicalMemoryStats(_message.Message):
+    __slots__ = ()
+    LIVE_DOCS_FIELD_NUMBER: _ClassVar[int]
+    SEGMENT_COUNT_FIELD_NUMBER: _ClassVar[int]
+    METADATA_RAM_BYTES_FIELD_NUMBER: _ClassVar[int]
+    TOMBSTONE_RAM_BYTES_FIELD_NUMBER: _ClassVar[int]
+    COMPRESSED_RAM_BYTES_FIELD_NUMBER: _ClassVar[int]
+    COMPRESSED_DISK_BYTES_FIELD_NUMBER: _ClassVar[int]
+    CACHE_USED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    CACHE_CAPACITY_BYTES_FIELD_NUMBER: _ClassVar[int]
+    PERSISTED_SEGMENTS_FIELD_NUMBER: _ClassVar[int]
+    live_docs: int
+    segment_count: int
+    metadata_ram_bytes: int
+    tombstone_ram_bytes: int
+    compressed_ram_bytes: int
+    compressed_disk_bytes: int
+    cache_used_bytes: int
+    cache_capacity_bytes: int
+    persisted_segments: int
+    def __init__(self, live_docs: _Optional[int] = ..., segment_count: _Optional[int] = ..., metadata_ram_bytes: _Optional[int] = ..., tombstone_ram_bytes: _Optional[int] = ..., compressed_ram_bytes: _Optional[int] = ..., compressed_disk_bytes: _Optional[int] = ..., cache_used_bytes: _Optional[int] = ..., cache_capacity_bytes: _Optional[int] = ..., persisted_segments: _Optional[int] = ...) -> None: ...
+
+class MemoryStats(_message.Message):
+    __slots__ = ()
+    BUDGET_BYTES_FIELD_NUMBER: _ClassVar[int]
+    GRAPH_COMPRESSED_RAM_BYTES_FIELD_NUMBER: _ClassVar[int]
+    GRAPH_COMPRESSED_DISK_BYTES_FIELD_NUMBER: _ClassVar[int]
+    GRAPH_CACHE_USED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    GRAPH_CACHE_CAPACITY_BYTES_FIELD_NUMBER: _ClassVar[int]
+    STORE_CACHE_USED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    COMMUNITIES_RAM_BYTES_FIELD_NUMBER: _ClassVar[int]
+    LEXICAL_FIELD_NUMBER: _ClassVar[int]
+    budget_bytes: int
+    graph_compressed_ram_bytes: int
+    graph_compressed_disk_bytes: int
+    graph_cache_used_bytes: int
+    graph_cache_capacity_bytes: int
+    store_cache_used_bytes: int
+    communities_ram_bytes: int
+    lexical: LexicalMemoryStats
+    def __init__(self, budget_bytes: _Optional[int] = ..., graph_compressed_ram_bytes: _Optional[int] = ..., graph_compressed_disk_bytes: _Optional[int] = ..., graph_cache_used_bytes: _Optional[int] = ..., graph_cache_capacity_bytes: _Optional[int] = ..., store_cache_used_bytes: _Optional[int] = ..., communities_ram_bytes: _Optional[int] = ..., lexical: _Optional[_Union[LexicalMemoryStats, _Mapping]] = ...) -> None: ...
+
+class SkippedRelationship(_message.Message):
+    __slots__ = ()
+    INDEX_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    TARGET_ID_FIELD_NUMBER: _ClassVar[int]
+    RELATION_TYPE_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    index: int
+    source_id: str
+    target_id: str
+    relation_type: str
+    reason: str
+    def __init__(self, index: _Optional[int] = ..., source_id: _Optional[str] = ..., target_id: _Optional[str] = ..., relation_type: _Optional[str] = ..., reason: _Optional[str] = ...) -> None: ...
+
+class GraphWriteReport(_message.Message):
+    __slots__ = ()
+    AFFECTED_FIELD_NUMBER: _ClassVar[int]
+    SKIPPED_RELATIONSHIPS_FIELD_NUMBER: _ClassVar[int]
+    affected: int
+    skipped_relationships: _containers.RepeatedCompositeFieldContainer[SkippedRelationship]
+    def __init__(self, affected: _Optional[int] = ..., skipped_relationships: _Optional[_Iterable[_Union[SkippedRelationship, _Mapping]]] = ...) -> None: ...
+
+class CorpusStats(_message.Message):
+    __slots__ = ()
+    class TermDocFreqsEntry(_message.Message):
+        __slots__ = ()
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: int
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[int] = ...) -> None: ...
+    DOC_COUNT_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_LENGTH_FIELD_NUMBER: _ClassVar[int]
+    TERM_DOC_FREQS_FIELD_NUMBER: _ClassVar[int]
+    doc_count: int
+    total_length: int
+    term_doc_freqs: _containers.ScalarMap[str, int]
+    def __init__(self, doc_count: _Optional[int] = ..., total_length: _Optional[int] = ..., term_doc_freqs: _Optional[_Mapping[str, int]] = ...) -> None: ...
+
+class PartitionRankedNode(_message.Message):
+    __slots__ = ()
+    PARTITION_INDEX_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    NODE_FIELD_NUMBER: _ClassVar[int]
+    partition_index: int
+    project_id: str
+    node: RankedNode
+    def __init__(self, partition_index: _Optional[int] = ..., project_id: _Optional[str] = ..., node: _Optional[_Union[RankedNode, _Mapping]] = ...) -> None: ...
+
+class PartitionRankedRelationship(_message.Message):
+    __slots__ = ()
+    PARTITION_INDEX_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    RELATIONSHIP_FIELD_NUMBER: _ClassVar[int]
+    partition_index: int
+    project_id: str
+    relationship: RankedRelationship
+    def __init__(self, partition_index: _Optional[int] = ..., project_id: _Optional[str] = ..., relationship: _Optional[_Union[RankedRelationship, _Mapping]] = ...) -> None: ...
+
+class MultiPartitionRagResult(_message.Message):
+    __slots__ = ()
+    GLOBAL_STATS_FIELD_NUMBER: _ClassVar[int]
+    NODES_FIELD_NUMBER: _ClassVar[int]
+    RELATIONSHIPS_FIELD_NUMBER: _ClassVar[int]
+    PARTITION_INDEX_LAGS_FIELD_NUMBER: _ClassVar[int]
+    global_stats: CorpusStats
+    nodes: _containers.RepeatedCompositeFieldContainer[PartitionRankedNode]
+    relationships: _containers.RepeatedCompositeFieldContainer[PartitionRankedRelationship]
+    partition_index_lags: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, global_stats: _Optional[_Union[CorpusStats, _Mapping]] = ..., nodes: _Optional[_Iterable[_Union[PartitionRankedNode, _Mapping]]] = ..., relationships: _Optional[_Iterable[_Union[PartitionRankedRelationship, _Mapping]]] = ..., partition_index_lags: _Optional[_Iterable[int]] = ...) -> None: ...

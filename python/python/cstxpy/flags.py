@@ -27,26 +27,8 @@ EXTENSION_FLAG_BITS = 56
 
 
 def _declared() -> Dict[str, Tuple[int, bool]]:
-    """`name -> (bit, default_exclude)` across every loaded extension.
-
-    Read through the registry on each call rather than cached: an extension
-    registered at runtime gets its flags answered on the same terms as a
-    bundled one, which is the whole point of declaring them.
-    """
-    flags: Dict[str, Tuple[int, bool]] = {}
-    claimed: Dict[int, str] = {}
-    for name in registry.extensions():
-        schema = registry.extension(name)
-        if schema is None:
-            continue
-        for flag, declaration in schema.flags.items():
-            # First claimant of a bit keeps it: a bit is what a stored mask
-            # means, so a second claim would make one stored value ambiguous.
-            # The core refuses the same way at registration.
-            if claimed.setdefault(declaration.bit, flag) != flag:
-                continue
-            flags[flag] = (declaration.bit, declaration.default_exclude)
-    return flags
+    """`name -> (bit, default_exclude)` across every loaded extension."""
+    return registry.flags()
 
 
 class _NodeFlagsMeta(type):

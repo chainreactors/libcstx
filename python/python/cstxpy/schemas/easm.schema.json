@@ -89,7 +89,11 @@
         { "name": "screenshot_path", "number": 13, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "screenshot_path" },
         { "name": "ip", "number": 14, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "ip" },
         { "name": "port", "number": 15, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "port" },
-        { "name": "extra", "number": 16, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "extra", "column": "json" }
+        { "name": "extra", "number": 16, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "extra", "column": "json" },
+        { "name": "body", "number": 17, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "body" },
+        { "name": "favicon_id", "number": 18, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "favicon_id" },
+        { "name": "body_md5", "number": 19, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "body_md5" },
+        { "name": "body_simhash", "number": 20, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "body_simhash" }
       ]
     },
     "url": {
@@ -109,7 +113,10 @@
         { "name": "redirect_url", "number": 12, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "redirect_url" },
         { "name": "frameworks", "number": 13, "type": "string", "repeated": true, "optional": false, "semantic": true, "semantic_label": "frameworks" },
         { "name": "url", "number": 14, "type": "string", "repeated": false, "optional": false, "semantic": false, "semantic_label": "url" },
-        { "name": "extra", "number": 15, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "extra", "column": "json" }
+        { "name": "extra", "number": 15, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "extra", "column": "json" },
+        { "name": "screenshot_id", "number": 16, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "screenshot_id" },
+        { "name": "body_md5", "number": 17, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "body_md5" },
+        { "name": "body_simhash", "number": 18, "type": "string", "repeated": false, "optional": true, "semantic": false, "semantic_label": "body_simhash" }
       ]
     },
     "framework": {
@@ -419,6 +426,8 @@
     "manual_ignored": { "bit": 3, "default_exclude": true },
     "threat_present": { "bit": 4, "default_exclude": false },
     "historic_vulnerable": { "bit": 5, "default_exclude": false },
-    "internal": { "bit": 6, "default_exclude": false }
+    "internal": { "bit": 6, "default_exclude": false },
+    "noise_pending": { "bit": 7, "default_exclude": false },
+    "manual_kept": { "bit": 8, "default_exclude": false }
   }
 }

@@ -13,6 +13,7 @@ from cstxpy._cstxpy import (
     Extensions,
     Algorithm,
     decode_object,
+    search_partitions,
     __version__,
     is_path_expression,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "Extensions",
     "Algorithm",
     "decode_object",
+    "search_partitions",
     "CSTXGraph",
     "Rag",
     "RagRetrieval",

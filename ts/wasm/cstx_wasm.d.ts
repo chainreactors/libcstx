@@ -17,13 +17,9 @@ export class Extensions {
     free(): void;
     [Symbol.dispose](): void;
     anchorConcepts(): any;
-    contains(node_type: string): boolean;
     enable(name: string): void;
-    info(name: string): any;
     list(): any;
-    parsesArtifact(artifact: string): boolean;
     register(contract: any): void;
-    schema(node_type: string): any;
     schemas(): any;
 }
 
@@ -32,15 +28,13 @@ export class Graph {
     free(): void;
     [Symbol.dispose](): void;
     addNode(node: any): bigint;
-    addNodes(nodes: any): bigint;
-    addRelationship(source_id: string, target_id: string, relation: string, sources?: string[] | null, model?: any | null, identity_key?: string | null): any;
-    addRelationships(relationships: any): bigint;
     /**
      * Execute the single typed graph algorithm atom.
      */
     analyze(algorithm: any, selection?: string | null): any;
     contains(node_id: string): boolean;
-    degree(node_id: string, direction?: string | null): bigint;
+    degree(node_id: string, direction?: number | null): bigint;
+    delete(node_ids?: string[] | null, relationship_ids?: string[] | null): bigint;
     difference(other: Graph, node_type?: string | null): CSTX;
     elevate(concept_name: string): CSTX;
     filter(exclude_mask?: bigint | null, include_mask?: bigint | null, excluded_ids?: string[] | null): CSTX;
@@ -49,11 +43,14 @@ export class Graph {
     inducedSubgraph(node_ids: string[], edge_ids?: string[] | null): CSTX;
     link(node_ids: string[], data_source: string): any;
     merge(other: Graph): bigint;
-    neighbors(node_id: string, direction?: string | null, options?: any | null): GraphCursor;
+    neighbors(node_id: string, direction?: number | null, options?: any | null): GraphCursor;
     node(node_id: string): any;
     nodeCount(): bigint;
-    nodeTypes(): any;
     nodes(options?: any | null): GraphCursor;
+    /**
+     * Parse one extension artifact without mutating this graph.
+     */
+    parse(plugin: string, artifact: string, data: Uint8Array): any;
     patchNodeAnnotations(node_ids: string[] | null | undefined, patch: any): bigint;
     query(expression: string, options?: any | null): GraphCursor;
     querySubgraph(expression: string, limit?: number | null, page?: number | null, exclude_mask?: bigint | null, include_mask?: bigint | null): CSTX;
@@ -62,8 +59,8 @@ export class Graph {
     relationships(options?: any | null): GraphCursor;
     stats(selection?: string | null, exclude_mask?: bigint | null, include_mask?: bigint | null): any;
     subgraph(seed_ids?: string[] | null, depth?: number | null): CSTX;
-    union(other: Graph): CSTX;
     updateNodeFlags(node_ids: string[], add?: bigint | null, remove?: bigint | null, set_to?: bigint | null): bigint;
+    write(graph: any, mode?: number | null): bigint;
 }
 
 export class GraphCursor {
@@ -88,7 +85,7 @@ export class Repository {
     checkout(revision?: string | null, force?: boolean | null): any;
     commit(message: string, ref_name?: string | null, expected_head?: string | null, metadata?: any | null, timestamp?: bigint | null): any;
     delta(revision?: string | null, start_timestamp?: bigint | null, end_timestamp?: bigint | null): any;
-    diff(base: string, head: string, limit?: number | null, detail?: string | null): any;
+    diff(base: string, head: string, limit?: number | null, detail?: number | null): any;
     head(ref_name?: string | null): any;
     history(entity_id: string, revision?: string | null, limit?: number | null): any;
     log(revision?: string | null, limit?: number | null): any;
@@ -108,38 +105,31 @@ export interface InitOutput {
     readonly cstx_extensions: (a: number) => number;
     readonly cstx_closed: (a: number) => number;
     readonly cstx_close: (a: number) => void;
-    readonly __wbg_extensions_free: (a: number, b: number) => void;
     readonly extensions_register: (a: number, b: number, c: number) => void;
     readonly extensions_enable: (a: number, b: number, c: number, d: number) => void;
     readonly extensions_list: (a: number, b: number) => void;
-    readonly extensions_info: (a: number, b: number, c: number, d: number) => void;
-    readonly extensions_contains: (a: number, b: number, c: number, d: number) => void;
-    readonly extensions_schema: (a: number, b: number, c: number, d: number) => void;
     readonly extensions_schemas: (a: number, b: number) => void;
-    readonly extensions_parsesArtifact: (a: number, b: number, c: number, d: number) => void;
     readonly extensions_anchorConcepts: (a: number, b: number) => void;
+    readonly graph_parse: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly graph_addNode: (a: number, b: number, c: number) => void;
-    readonly graph_addNodes: (a: number, b: number, c: number) => void;
-    readonly graph_addRelationships: (a: number, b: number, c: number) => void;
+    readonly graph_write: (a: number, b: number, c: number, d: number) => void;
+    readonly graph_delete: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graph_node: (a: number, b: number, c: number, d: number) => void;
     readonly graph_relationship: (a: number, b: number, c: number, d: number) => void;
     readonly graph_findNode: (a: number, b: number, c: number, d: number) => void;
-    readonly graph_addRelationship: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly graph_patchNodeAnnotations: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly graph_union: (a: number, b: number, c: number) => void;
     readonly graph_merge: (a: number, b: number, c: number) => void;
     readonly graph_difference: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly graph_nodeTypes: (a: number, b: number) => void;
     readonly graph_link: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graph_updateNodeFlags: (a: number, b: number, c: number, d: number, e: number, f: bigint, g: number, h: bigint, i: number, j: bigint) => void;
     readonly graph_contains: (a: number, b: number, c: number, d: number) => void;
     readonly graph_nodeCount: (a: number, b: number) => void;
     readonly graph_relationshipCount: (a: number, b: number) => void;
     readonly graph_stats: (a: number, b: number, c: number, d: number, e: number, f: bigint, g: number, h: bigint) => void;
-    readonly graph_degree: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly graph_degree: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graph_nodes: (a: number, b: number, c: number) => void;
     readonly graph_relationships: (a: number, b: number, c: number) => void;
-    readonly graph_neighbors: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly graph_neighbors: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly graph_query: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graph_analyze: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly graph_subgraph: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -151,7 +141,7 @@ export interface InitOutput {
     readonly repository_resolve: (a: number, b: number, c: number, d: number) => void;
     readonly repository_checkout: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly repository_commit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: bigint) => void;
-    readonly repository_diff: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly repository_diff: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly repository_head: (a: number, b: number, c: number, d: number) => void;
     readonly repository_branch: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly repository_history: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
@@ -174,8 +164,9 @@ export interface InitOutput {
     readonly rust_zstd_wasm_shim_memcpy: (a: number, b: number, c: number) => number;
     readonly rust_zstd_wasm_shim_memmove: (a: number, b: number, c: number) => number;
     readonly rust_zstd_wasm_shim_memset: (a: number, b: number, c: number) => number;
-    readonly __wbg_repository_free: (a: number, b: number) => void;
+    readonly __wbg_extensions_free: (a: number, b: number) => void;
     readonly __wbg_graph_free: (a: number, b: number) => void;
+    readonly __wbg_repository_free: (a: number, b: number) => void;
     readonly cstx_graph: (a: number) => number;
     readonly cstx_repository: (a: number) => number;
     readonly __wbindgen_export: (a: number, b: number) => number;

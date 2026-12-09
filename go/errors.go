@@ -25,16 +25,11 @@ const (
 	CodeInternal          Code = "INTERNAL"
 )
 
-// Error is a stable CSTX failure whose fields can be handled without parsing
-// text. It mirrors the Rust CstxError contract.
+// Error is a stable CSTX failure whose code can be handled without parsing text.
 type Error struct {
-	Code      Code   `json:"code"`
-	Operation string `json:"operation"`
-	ItemIndex *int   `json:"item_index"`
-	Field     string `json:"field"`
-	Message   string `json:"message"`
-	Expected  string `json:"expected"`
-	Actual    string `json:"actual"`
+	Code      Code
+	Operation string
+	Message   string
 }
 
 func (e *Error) Error() string {
