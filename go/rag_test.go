@@ -192,24 +192,53 @@ func TestRagRetrievalIsInvalidatedByGraphMutation(t *testing.T) {
 		t.Fatalf("index: %v", err)
 	}
 
-	retrieval, err := rt.Rag.Retrieve(testContext, &cstxproto.RagQuery{Text: "nginx admin console", Limit: 20})
-	if err != nil {
-		t.Fatalf("retrieve: %v", err)
+	// Explicit strict policy (MaxStalenessGenerations unset) binds to one graph
+	// generation and fails with STALE_OPERATION on concurrent mutation.
+	strictPolicy := &cstxproto.RagPolicy{
+		RrfK:                  60.0,
+		CandidateMultiplier:   4,
+		Damping:               0.85,
+		PropagationIterations: 0,
+		MaxPathDepth:          4,
+		Epsilon:               1e-6,
+		Communities:           true,
+		UseLexical:            true,
 	}
-	t.Cleanup(func() { _ = retrieval.Close() })
+	strictRetrieval, err := rt.Rag.Retrieve(testContext, &cstxproto.RagQuery{
+		Text:   "nginx admin console",
+		Limit:  20,
+		Policy: strictPolicy,
+	})
+	if err != nil {
+		t.Fatalf("retrieve (strict): %v", err)
+	}
+	t.Cleanup(func() { _ = strictRetrieval.Close() })
 
-	// A retrieval is bound to one graph generation, so a write between
-	// suspending and completing invalidates it rather than silently answering
-	// from a stale graph.
+	// Default policy (`max_staleness: Some(0)`) tolerates concurrent writes without
+	// failing with STALE_OPERATION (#80).
+	defaultRetrieval, err := rt.Rag.Retrieve(testContext, &cstxproto.RagQuery{Text: "nginx admin console", Limit: 20})
+	if err != nil {
+		t.Fatalf("retrieve (default): %v", err)
+	}
+	t.Cleanup(func() { _ = defaultRetrieval.Close() })
+
 	addDomain(t, rt, "rag-late.example")
 
-	_, err = retrieval.Complete(testContext, nil)
+	_, err = strictRetrieval.Complete(testContext, nil)
 	if err == nil {
-		t.Fatal("retrieval completed against a mutated graph")
+		t.Fatal("strict retrieval completed against a mutated graph")
 	}
 	var cstxErr *Error
 	if !errors.As(err, &cstxErr) || cstxErr.Code != CodeStaleOperation {
 		t.Fatalf("complete error = %v; want CodeStaleOperation", err)
+	}
+
+	res, err := defaultRetrieval.Complete(testContext, nil)
+	if err != nil {
+		t.Fatalf("default retrieval across mutation failed: %v", err)
+	}
+	if len(res.GetNodes()) == 0 {
+		t.Fatal("default retrieval returned no hits")
 	}
 }
 

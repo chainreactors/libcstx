@@ -106,12 +106,12 @@ func TestRagV2PersistenceReopenStalenessPartitionsAndGraphFixes(t *testing.T) {
 	}
 
 	sess, err := rt.Rag.Index(ctx, &cstxproto.RagIndexPlan{
-		Commit:        "main",
-		Mode:          cstxproto.RagIndexMode_RAG_INDEX_FULL,
-		Communities:   boolPtr(false),
-		RetainRecords: boolPtr(false),
+		Commit:               "main",
+		Mode:                 cstxproto.RagIndexMode_RAG_INDEX_FULL,
+		Communities:          boolPtr(false),
+		RetainRecords:        boolPtr(false),
 		IncludeRelationships: boolPtr(true),
-		Persist:       boolPtr(true),
+		Persist:              boolPtr(true),
 	})
 	if err != nil {
 		t.Fatalf("Rag.Index: %v", err)
@@ -121,8 +121,8 @@ func TestRagV2PersistenceReopenStalenessPartitionsAndGraphFixes(t *testing.T) {
 		t.Fatalf("Metadata: %v", err)
 	}
 	sess.Close()
-	if meta.GetUpsertCount() != 3 { // 2 semantic vulns + 1 edge
-		t.Fatalf("expected upsert_count=3, got %d", meta.GetUpsertCount())
+	if meta.GetUpsertCount() != 5 { // 2 vulns + 2 domain/subdomain assets (#79) + 1 edge
+		t.Fatalf("expected upsert_count=5, got %d", meta.GetUpsertCount())
 	}
 
 	memStats, err := rt.MemoryStats(ctx)
@@ -180,6 +180,19 @@ func TestRagV2PersistenceReopenStalenessPartitionsAndGraphFixes(t *testing.T) {
 		if len(res.GetNodes()) != 1 || res.GetNodes()[0].GetNodeId() != tc.want {
 			t.Fatalf("query %q: got %+v, want %q", tc.query, res.GetNodes(), tc.want)
 		}
+	}
+
+	// #79: non-semantic EASM assets (`domain`/`subdomain`) are indexed and searchable.
+	domRet, err := reopened.Rag.Retrieve(ctx, &cstxproto.RagQuery{Text: "corp.example.com", Limit: 5})
+	if err != nil {
+		t.Fatalf("Retrieve(corp.example.com): %v", err)
+	}
+	domRes, err := domRet.Complete(ctx, &cstxproto.RecallResults{})
+	if err != nil {
+		t.Fatalf("Complete(corp.example.com): %v", err)
+	}
+	if len(domRes.GetNodes()) != 2 {
+		t.Fatalf("query corp.example.com: expected 2 asset hits (domain+subdomain), got %+v", domRes.GetNodes())
 	}
 
 	// 3. Stale-tolerant read after concurrent write reports IndexLag == 1 without StaleOperation

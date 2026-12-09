@@ -351,6 +351,28 @@ func (m *RuntimeConfig) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.PageCacheBytes != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.PageCacheBytes))
+		i--
+		dAtA[i] = 0x50
+	}
+	if m.SpillDir != nil {
+		i -= len(*m.SpillDir)
+		copy(dAtA[i:], *m.SpillDir)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(*m.SpillDir)))
+		i--
+		dAtA[i] = 0x4a
+	}
+	if m.SpillEnabled != nil {
+		i--
+		if *m.SpillEnabled {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x40
+	}
 	if m.MemoryBudgetBytes != 0 {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.MemoryBudgetBytes))
 		i--
@@ -7188,6 +7210,26 @@ func (m *LexicalMemoryStats) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.SpillFileBytes != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.SpillFileBytes))
+		i--
+		dAtA[i] = 0x68
+	}
+	if m.TotalSpillCompactions != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.TotalSpillCompactions))
+		i--
+		dAtA[i] = 0x60
+	}
+	if m.TotalSpillReadBytes != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.TotalSpillReadBytes))
+		i--
+		dAtA[i] = 0x58
+	}
+	if m.TotalSpillWriteBytes != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.TotalSpillWriteBytes))
+		i--
+		dAtA[i] = 0x50
+	}
 	if m.PersistedSegments != 0 {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.PersistedSegments))
 		i--
@@ -7265,6 +7307,31 @@ func (m *MemoryStats) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	if m.unknownFields != nil {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
+	}
+	if m.GraphPersistedPages != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.GraphPersistedPages))
+		i--
+		dAtA[i] = 0x68
+	}
+	if m.SpillFileBytes != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.SpillFileBytes))
+		i--
+		dAtA[i] = 0x60
+	}
+	if m.TotalSpillCompactions != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.TotalSpillCompactions))
+		i--
+		dAtA[i] = 0x58
+	}
+	if m.TotalSpillReadBytes != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.TotalSpillReadBytes))
+		i--
+		dAtA[i] = 0x50
+	}
+	if m.TotalSpillWriteBytes != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.TotalSpillWriteBytes))
+		i--
+		dAtA[i] = 0x48
 	}
 	if m.Lexical != nil {
 		size, err := m.Lexical.MarshalToSizedBufferVT(dAtA[:i])
@@ -7828,6 +7895,16 @@ func (m *RuntimeConfig) SizeVT() (n int) {
 	}
 	if m.MemoryBudgetBytes != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.MemoryBudgetBytes))
+	}
+	if m.SpillEnabled != nil {
+		n += 2
+	}
+	if m.SpillDir != nil {
+		l = len(*m.SpillDir)
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.PageCacheBytes != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.PageCacheBytes))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -10723,6 +10800,18 @@ func (m *LexicalMemoryStats) SizeVT() (n int) {
 	if m.PersistedSegments != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.PersistedSegments))
 	}
+	if m.TotalSpillWriteBytes != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.TotalSpillWriteBytes))
+	}
+	if m.TotalSpillReadBytes != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.TotalSpillReadBytes))
+	}
+	if m.TotalSpillCompactions != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.TotalSpillCompactions))
+	}
+	if m.SpillFileBytes != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.SpillFileBytes))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -10757,6 +10846,21 @@ func (m *MemoryStats) SizeVT() (n int) {
 	if m.Lexical != nil {
 		l = m.Lexical.SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.TotalSpillWriteBytes != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.TotalSpillWriteBytes))
+	}
+	if m.TotalSpillReadBytes != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.TotalSpillReadBytes))
+	}
+	if m.TotalSpillCompactions != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.TotalSpillCompactions))
+	}
+	if m.SpillFileBytes != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.SpillFileBytes))
+	}
+	if m.GraphPersistedPages != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.GraphPersistedPages))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -11830,6 +11934,79 @@ func (m *RuntimeConfig) UnmarshalVT(dAtA []byte) error {
 				b := dAtA[iNdEx]
 				iNdEx++
 				m.MemoryBudgetBytes |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 8:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SpillEnabled", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			b := bool(v != 0)
+			m.SpillEnabled = &b
+		case 9:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SpillDir", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			s := string(dAtA[iNdEx:postIndex])
+			m.SpillDir = &s
+			iNdEx = postIndex
+		case 10:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PageCacheBytes", wireType)
+			}
+			m.PageCacheBytes = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PageCacheBytes |= uint64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -29007,6 +29184,82 @@ func (m *LexicalMemoryStats) UnmarshalVT(dAtA []byte) error {
 					break
 				}
 			}
+		case 10:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalSpillWriteBytes", wireType)
+			}
+			m.TotalSpillWriteBytes = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TotalSpillWriteBytes |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 11:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalSpillReadBytes", wireType)
+			}
+			m.TotalSpillReadBytes = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TotalSpillReadBytes |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 12:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalSpillCompactions", wireType)
+			}
+			m.TotalSpillCompactions = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TotalSpillCompactions |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 13:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SpillFileBytes", wireType)
+			}
+			m.SpillFileBytes = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.SpillFileBytes |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -29227,6 +29480,101 @@ func (m *MemoryStats) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 9:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalSpillWriteBytes", wireType)
+			}
+			m.TotalSpillWriteBytes = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TotalSpillWriteBytes |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 10:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalSpillReadBytes", wireType)
+			}
+			m.TotalSpillReadBytes = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TotalSpillReadBytes |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 11:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalSpillCompactions", wireType)
+			}
+			m.TotalSpillCompactions = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.TotalSpillCompactions |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 12:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field SpillFileBytes", wireType)
+			}
+			m.SpillFileBytes = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.SpillFileBytes |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 13:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field GraphPersistedPages", wireType)
+			}
+			m.GraphPersistedPages = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.GraphPersistedPages |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

@@ -19,6 +19,9 @@ type runtimeConfig struct {
 	storageDurability string
 	storageCacheBytes uint64
 	memoryBudgetBytes uint64
+	spillEnabled      *bool
+	spillDir          *string
+	pageCacheBytes    uint64
 }
 
 func normalizeRuntimeConfig(value *cstxproto.RuntimeConfig) runtimeConfig {
@@ -36,6 +39,9 @@ func normalizeRuntimeConfig(value *cstxproto.RuntimeConfig) runtimeConfig {
 	config.storageDurability = value.StorageDurability
 	config.storageCacheBytes = value.StorageCacheBytes
 	config.memoryBudgetBytes = value.MemoryBudgetBytes
+	config.spillEnabled = value.SpillEnabled
+	config.spillDir = value.SpillDir
+	config.pageCacheBytes = value.PageCacheBytes
 	return config
 }
 

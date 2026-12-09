@@ -222,13 +222,19 @@ class RuntimeConfig(_message.Message):
     STORAGE_DURABILITY_FIELD_NUMBER: _ClassVar[int]
     STORAGE_CACHE_BYTES_FIELD_NUMBER: _ClassVar[int]
     MEMORY_BUDGET_BYTES_FIELD_NUMBER: _ClassVar[int]
+    SPILL_ENABLED_FIELD_NUMBER: _ClassVar[int]
+    SPILL_DIR_FIELD_NUMBER: _ClassVar[int]
+    PAGE_CACHE_BYTES_FIELD_NUMBER: _ClassVar[int]
     project_id: str
     cursor_page_size: int
     storage_path: str
     storage_durability: str
     storage_cache_bytes: int
     memory_budget_bytes: int
-    def __init__(self, project_id: _Optional[str] = ..., cursor_page_size: _Optional[int] = ..., storage_path: _Optional[str] = ..., storage_durability: _Optional[str] = ..., storage_cache_bytes: _Optional[int] = ..., memory_budget_bytes: _Optional[int] = ...) -> None: ...
+    spill_enabled: bool
+    spill_dir: str
+    page_cache_bytes: int
+    def __init__(self, project_id: _Optional[str] = ..., cursor_page_size: _Optional[int] = ..., storage_path: _Optional[str] = ..., storage_durability: _Optional[str] = ..., storage_cache_bytes: _Optional[int] = ..., memory_budget_bytes: _Optional[int] = ..., spill_enabled: _Optional[bool] = ..., spill_dir: _Optional[str] = ..., page_cache_bytes: _Optional[int] = ...) -> None: ...
 
 class StorageStats(_message.Message):
     __slots__ = ()
@@ -1496,6 +1502,10 @@ class LexicalMemoryStats(_message.Message):
     CACHE_USED_BYTES_FIELD_NUMBER: _ClassVar[int]
     CACHE_CAPACITY_BYTES_FIELD_NUMBER: _ClassVar[int]
     PERSISTED_SEGMENTS_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SPILL_WRITE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SPILL_READ_BYTES_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SPILL_COMPACTIONS_FIELD_NUMBER: _ClassVar[int]
+    SPILL_FILE_BYTES_FIELD_NUMBER: _ClassVar[int]
     live_docs: int
     segment_count: int
     metadata_ram_bytes: int
@@ -1505,7 +1515,11 @@ class LexicalMemoryStats(_message.Message):
     cache_used_bytes: int
     cache_capacity_bytes: int
     persisted_segments: int
-    def __init__(self, live_docs: _Optional[int] = ..., segment_count: _Optional[int] = ..., metadata_ram_bytes: _Optional[int] = ..., tombstone_ram_bytes: _Optional[int] = ..., compressed_ram_bytes: _Optional[int] = ..., compressed_disk_bytes: _Optional[int] = ..., cache_used_bytes: _Optional[int] = ..., cache_capacity_bytes: _Optional[int] = ..., persisted_segments: _Optional[int] = ...) -> None: ...
+    total_spill_write_bytes: int
+    total_spill_read_bytes: int
+    total_spill_compactions: int
+    spill_file_bytes: int
+    def __init__(self, live_docs: _Optional[int] = ..., segment_count: _Optional[int] = ..., metadata_ram_bytes: _Optional[int] = ..., tombstone_ram_bytes: _Optional[int] = ..., compressed_ram_bytes: _Optional[int] = ..., compressed_disk_bytes: _Optional[int] = ..., cache_used_bytes: _Optional[int] = ..., cache_capacity_bytes: _Optional[int] = ..., persisted_segments: _Optional[int] = ..., total_spill_write_bytes: _Optional[int] = ..., total_spill_read_bytes: _Optional[int] = ..., total_spill_compactions: _Optional[int] = ..., spill_file_bytes: _Optional[int] = ...) -> None: ...
 
 class MemoryStats(_message.Message):
     __slots__ = ()
@@ -1517,6 +1531,11 @@ class MemoryStats(_message.Message):
     STORE_CACHE_USED_BYTES_FIELD_NUMBER: _ClassVar[int]
     COMMUNITIES_RAM_BYTES_FIELD_NUMBER: _ClassVar[int]
     LEXICAL_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SPILL_WRITE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SPILL_READ_BYTES_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SPILL_COMPACTIONS_FIELD_NUMBER: _ClassVar[int]
+    SPILL_FILE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    GRAPH_PERSISTED_PAGES_FIELD_NUMBER: _ClassVar[int]
     budget_bytes: int
     graph_compressed_ram_bytes: int
     graph_compressed_disk_bytes: int
@@ -1525,7 +1544,12 @@ class MemoryStats(_message.Message):
     store_cache_used_bytes: int
     communities_ram_bytes: int
     lexical: LexicalMemoryStats
-    def __init__(self, budget_bytes: _Optional[int] = ..., graph_compressed_ram_bytes: _Optional[int] = ..., graph_compressed_disk_bytes: _Optional[int] = ..., graph_cache_used_bytes: _Optional[int] = ..., graph_cache_capacity_bytes: _Optional[int] = ..., store_cache_used_bytes: _Optional[int] = ..., communities_ram_bytes: _Optional[int] = ..., lexical: _Optional[_Union[LexicalMemoryStats, _Mapping]] = ...) -> None: ...
+    total_spill_write_bytes: int
+    total_spill_read_bytes: int
+    total_spill_compactions: int
+    spill_file_bytes: int
+    graph_persisted_pages: int
+    def __init__(self, budget_bytes: _Optional[int] = ..., graph_compressed_ram_bytes: _Optional[int] = ..., graph_compressed_disk_bytes: _Optional[int] = ..., graph_cache_used_bytes: _Optional[int] = ..., graph_cache_capacity_bytes: _Optional[int] = ..., store_cache_used_bytes: _Optional[int] = ..., communities_ram_bytes: _Optional[int] = ..., lexical: _Optional[_Union[LexicalMemoryStats, _Mapping]] = ..., total_spill_write_bytes: _Optional[int] = ..., total_spill_read_bytes: _Optional[int] = ..., total_spill_compactions: _Optional[int] = ..., spill_file_bytes: _Optional[int] = ..., graph_persisted_pages: _Optional[int] = ...) -> None: ...
 
 class SkippedRelationship(_message.Message):
     __slots__ = ()

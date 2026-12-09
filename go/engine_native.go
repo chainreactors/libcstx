@@ -35,6 +35,9 @@ func newEngine(config runtimeConfig) (engine, error) {
 		StorageDurability: config.storageDurability,
 		StorageCacheBytes: config.storageCacheBytes,
 		MemoryBudgetBytes: config.memoryBudgetBytes,
+		SpillEnabled:      config.spillEnabled,
+		SpillDir:          config.spillDir,
+		PageCacheBytes:    config.pageCacheBytes,
 	})
 	if err != nil {
 		return nil, err

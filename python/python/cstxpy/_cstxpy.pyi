@@ -613,6 +613,9 @@ class CSTX:
         storage_durability: str = "full",
         storage_cache_bytes: int | None = None,
         memory_budget_bytes: int | None = None,
+        spill_enabled: bool = True,
+        spill_dir: str | None = None,
+        page_cache_bytes: int | None = None,
     ) -> None:
         """Open an in-memory or single-file `.cstx` runtime with bounded cursor materialization."""
         ...
